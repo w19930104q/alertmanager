@@ -34,6 +34,10 @@ import (
 // swagger:model gettableSilence
 type GettableSilence struct {
 
+	// created at
+	// Format: date-time
+	CreatedAt strfmt.DateTime `json:"createdAt,omitempty"`
+
 	// id
 	// Required: true
 	ID *string `json:"id"`
@@ -54,6 +58,8 @@ type GettableSilence struct {
 func (m *GettableSilence) UnmarshalJSON(raw []byte) error {
 	// AO0
 	var dataAO0 struct {
+		CreatedAt strfmt.DateTime `json:"createdAt,omitempty"`
+
 		ID *string `json:"id"`
 
 		Status *SilenceStatus `json:"status"`
@@ -63,6 +69,8 @@ func (m *GettableSilence) UnmarshalJSON(raw []byte) error {
 	if err := swag.ReadJSON(raw, &dataAO0); err != nil {
 		return err
 	}
+
+	m.CreatedAt = dataAO0.CreatedAt
 
 	m.ID = dataAO0.ID
 
@@ -85,12 +93,16 @@ func (m GettableSilence) MarshalJSON() ([]byte, error) {
 	_parts := make([][]byte, 0, 2)
 
 	var dataAO0 struct {
+		CreatedAt strfmt.DateTime `json:"createdAt,omitempty"`
+
 		ID *string `json:"id"`
 
 		Status *SilenceStatus `json:"status"`
 
 		UpdatedAt *strfmt.DateTime `json:"updatedAt"`
 	}
+
+	dataAO0.CreatedAt = m.CreatedAt
 
 	dataAO0.ID = m.ID
 
@@ -116,6 +128,10 @@ func (m GettableSilence) MarshalJSON() ([]byte, error) {
 func (m *GettableSilence) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateCreatedAt(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateID(formats); err != nil {
 		res = append(res, err)
 	}
@@ -136,6 +152,19 @@ func (m *GettableSilence) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *GettableSilence) validateCreatedAt(formats strfmt.Registry) error {
+
+	if swag.IsZero(m.CreatedAt) { // not required
+		return nil
+	}
+
+	if err := validate.FormatOf("createdAt", "body", "date-time", m.CreatedAt.String(), formats); err != nil {
+		return err
+	}
+
 	return nil
 }
 

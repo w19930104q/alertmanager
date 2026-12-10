@@ -51,8 +51,20 @@ func (o *PostSilencesReader) ReadResponse(response runtime.ClientResponse, consu
 			return nil, err
 		}
 		return nil, result
+	case 403:
+		result := NewPostSilencesForbidden()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 404:
 		result := NewPostSilencesNotFound()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
+	case 500:
+		result := NewPostSilencesInternalServerError()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
 			return nil, err
 		}
@@ -200,6 +212,74 @@ func (o *PostSilencesBadRequest) readResponse(response runtime.ClientResponse, c
 	return nil
 }
 
+// NewPostSilencesForbidden creates a PostSilencesForbidden with default headers values
+func NewPostSilencesForbidden() *PostSilencesForbidden {
+	return &PostSilencesForbidden{}
+}
+
+/*
+PostSilencesForbidden describes a response with status code 403, with default header values.
+
+The authenticated user is not the creator of the silence and is not an administrator
+*/
+type PostSilencesForbidden struct {
+	Payload string
+}
+
+// IsSuccess returns true when this post silences forbidden response has a 2xx status code
+func (o *PostSilencesForbidden) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post silences forbidden response has a 3xx status code
+func (o *PostSilencesForbidden) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post silences forbidden response has a 4xx status code
+func (o *PostSilencesForbidden) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this post silences forbidden response has a 5xx status code
+func (o *PostSilencesForbidden) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post silences forbidden response a status code equal to that given
+func (o *PostSilencesForbidden) IsCode(code int) bool {
+	return code == 403
+}
+
+// Code gets the status code for the post silences forbidden response
+func (o *PostSilencesForbidden) Code() int {
+	return 403
+}
+
+func (o *PostSilencesForbidden) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /silences][%d] postSilencesForbidden %s", 403, payload)
+}
+
+func (o *PostSilencesForbidden) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /silences][%d] postSilencesForbidden %s", 403, payload)
+}
+
+func (o *PostSilencesForbidden) GetPayload() string {
+	return o.Payload
+}
+
+func (o *PostSilencesForbidden) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	// response payload
+	if err := consumer.Consume(response.Body(), &o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
 // NewPostSilencesNotFound creates a PostSilencesNotFound with default headers values
 func NewPostSilencesNotFound() *PostSilencesNotFound {
 	return &PostSilencesNotFound{}
@@ -259,6 +339,74 @@ func (o *PostSilencesNotFound) GetPayload() string {
 }
 
 func (o *PostSilencesNotFound) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	// response payload
+	if err := consumer.Consume(response.Body(), &o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostSilencesInternalServerError creates a PostSilencesInternalServerError with default headers values
+func NewPostSilencesInternalServerError() *PostSilencesInternalServerError {
+	return &PostSilencesInternalServerError{}
+}
+
+/*
+PostSilencesInternalServerError describes a response with status code 500, with default header values.
+
+Internal server error
+*/
+type PostSilencesInternalServerError struct {
+	Payload string
+}
+
+// IsSuccess returns true when this post silences internal server error response has a 2xx status code
+func (o *PostSilencesInternalServerError) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post silences internal server error response has a 3xx status code
+func (o *PostSilencesInternalServerError) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post silences internal server error response has a 4xx status code
+func (o *PostSilencesInternalServerError) IsClientError() bool {
+	return false
+}
+
+// IsServerError returns true when this post silences internal server error response has a 5xx status code
+func (o *PostSilencesInternalServerError) IsServerError() bool {
+	return true
+}
+
+// IsCode returns true when this post silences internal server error response a status code equal to that given
+func (o *PostSilencesInternalServerError) IsCode(code int) bool {
+	return code == 500
+}
+
+// Code gets the status code for the post silences internal server error response
+func (o *PostSilencesInternalServerError) Code() int {
+	return 500
+}
+
+func (o *PostSilencesInternalServerError) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /silences][%d] postSilencesInternalServerError %s", 500, payload)
+}
+
+func (o *PostSilencesInternalServerError) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /silences][%d] postSilencesInternalServerError %s", 500, payload)
+}
+
+func (o *PostSilencesInternalServerError) GetPayload() string {
+	return o.Payload
+}
+
+func (o *PostSilencesInternalServerError) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	// response payload
 	if err := consumer.Consume(response.Body(), &o.Payload); err != nil && !stderrors.Is(err, io.EOF) {

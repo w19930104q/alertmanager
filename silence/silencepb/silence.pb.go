@@ -262,6 +262,9 @@ type Silence struct {
 	EndsAt   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=ends_at,json=endsAt,proto3" json:"ends_at,omitempty"`
 	// The last notification made to the silence.
 	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// The time at which the silence record was first created. This value is
+	// preserved when the same rule is updated in place.
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// DEPRECATED: A set of comments made on the silence.
 	Comments []*Comment `protobuf:"bytes,7,rep,name=comments,proto3" json:"comments,omitempty"`
 	// Comment for the silence.
@@ -343,6 +346,13 @@ func (x *Silence) GetEndsAt() *timestamppb.Timestamp {
 func (x *Silence) GetUpdatedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.UpdatedAt
+	}
+	return nil
+}
+
+func (x *Silence) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
 	}
 	return nil
 }
@@ -465,14 +475,16 @@ const file_silence_proto_rawDesc = "" +
 	"\ttimestamp\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"<\n" +
 	"\n" +
 	"MatcherSet\x12.\n" +
-	"\bmatchers\x18\x01 \x03(\v2\x12.silencepb.MatcherR\bmatchers\"\xe7\x04\n" +
+	"\bmatchers\x18\x01 \x03(\v2\x12.silencepb.MatcherR\bmatchers\"\xa2\x05\n" +
 	"\aSilence\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12.\n" +
 	"\bmatchers\x18\x02 \x03(\v2\x12.silencepb.MatcherR\bmatchers\x127\n" +
 	"\tstarts_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bstartsAt\x123\n" +
 	"\aends_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x06endsAt\x129\n" +
 	"\n" +
-	"updated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12.\n" +
+	"updated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x129\n" +
+	"\n" +
+	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12.\n" +
 	"\bcomments\x18\a \x03(\v2\x12.silencepb.CommentR\bcomments\x12\x1d\n" +
 	"\n" +
 	"created_by\x18\b \x01(\tR\tcreatedBy\x12\x18\n" +
@@ -521,17 +533,18 @@ var file_silence_proto_depIdxs = []int32{
 	7,  // 4: silencepb.Silence.starts_at:type_name -> google.protobuf.Timestamp
 	7,  // 5: silencepb.Silence.ends_at:type_name -> google.protobuf.Timestamp
 	7,  // 6: silencepb.Silence.updated_at:type_name -> google.protobuf.Timestamp
-	2,  // 7: silencepb.Silence.comments:type_name -> silencepb.Comment
-	6,  // 8: silencepb.Silence.annotations:type_name -> silencepb.Silence.AnnotationsEntry
-	3,  // 9: silencepb.Silence.matcher_sets:type_name -> silencepb.MatcherSet
-	3,  // 10: silencepb.Silence.receiver_matcher_sets:type_name -> silencepb.MatcherSet
-	4,  // 11: silencepb.MeshSilence.silence:type_name -> silencepb.Silence
-	7,  // 12: silencepb.MeshSilence.expires_at:type_name -> google.protobuf.Timestamp
-	13, // [13:13] is the sub-list for method output_type
-	13, // [13:13] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	7,  // 7: silencepb.Silence.created_at:type_name -> google.protobuf.Timestamp
+	2,  // 8: silencepb.Silence.comments:type_name -> silencepb.Comment
+	6,  // 9: silencepb.Silence.annotations:type_name -> silencepb.Silence.AnnotationsEntry
+	3,  // 10: silencepb.Silence.matcher_sets:type_name -> silencepb.MatcherSet
+	3,  // 11: silencepb.Silence.receiver_matcher_sets:type_name -> silencepb.MatcherSet
+	4,  // 12: silencepb.MeshSilence.silence:type_name -> silencepb.Silence
+	7,  // 13: silencepb.MeshSilence.expires_at:type_name -> google.protobuf.Timestamp
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_silence_proto_init() }

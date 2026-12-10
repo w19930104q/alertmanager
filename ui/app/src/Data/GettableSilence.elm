@@ -31,6 +31,7 @@ type alias GettableSilence =
     , id : String
     , status : SilenceStatus
     , updatedAt : DateTime
+    , createdAt : Maybe DateTime
     }
 
 
@@ -46,6 +47,7 @@ decoder =
         |> required "id" Decode.string
         |> required "status" SilenceStatus.decoder
         |> required "updatedAt" DateTime.decoder
+        |> optional "createdAt" (Decode.nullable DateTime.decoder) Nothing
 
 
 encoder : GettableSilence -> Encode.Value
@@ -60,4 +62,5 @@ encoder model =
         , ( "id", Encode.string model.id )
         , ( "status", SilenceStatus.encoder model.status )
         , ( "updatedAt", DateTime.encoder model.updatedAt )
+        , ( "createdAt", Maybe.withDefault Encode.null (Maybe.map DateTime.encoder model.createdAt) )
         ]

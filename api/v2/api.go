@@ -45,6 +45,7 @@ import (
 	general_ops "github.com/prometheus/alertmanager/api/v2/restapi/operations/general"
 	receiver_ops "github.com/prometheus/alertmanager/api/v2/restapi/operations/receiver"
 	silence_ops "github.com/prometheus/alertmanager/api/v2/restapi/operations/silence"
+	"github.com/prometheus/alertmanager/authz"
 	"github.com/prometheus/alertmanager/cluster"
 	"github.com/prometheus/alertmanager/config"
 	"github.com/prometheus/alertmanager/dispatch"
@@ -63,11 +64,12 @@ var tracer = tracing.NewTracer("github.com/prometheus/alertmanager/api/v2")
 
 // API represents an Alertmanager API v2.
 type API struct {
-	peer        cluster.ClusterPeer
-	silences    *silence.Silences
-	alerts      provider.Alerts
-	alertGroups groupsFn
-	uptime      time.Time
+	peer         cluster.ClusterPeer
+	silences     *silence.Silences
+	alerts       provider.Alerts
+	alertGroups  groupsFn
+	uptime       time.Time
+	silenceAuthz *authz.Policy
 
 	// mtx protects alertmanagerConfig, setAlertStatus and route.
 	mtx sync.RWMutex
@@ -165,6 +167,7 @@ func (api *API) Update(cfg *config.Config, setAlertStatus setAlertStatusFn) {
 	api.alertmanagerConfig = cfg
 	api.route = dispatch.NewRoute(cfg.Route, nil)
 	api.setAlertStatus = setAlertStatus
+	api.silenceAuthz = silenceAuthorizationPolicy(cfg)
 }
 
 func (api *API) getStatusHandler(params general_ops.GetStatusParams) middleware.Responder {
@@ -739,6 +742,15 @@ func (api *API) getSilencesHandler(params silence_ops.GetSilencesParams) middlew
 		logger.Error("Failed to get silences", "err", err)
 		return silence_ops.NewGetSilencesInternalServerError().WithPayload(err.Error())
 	}
+	if params.CreatedBy != nil {
+		filtered := make([]*silencepb.Silence, 0, len(psils))
+		for _, ps := range psils {
+			if ps.CreatedBy == *params.CreatedBy {
+				filtered = append(filtered, ps)
+			}
+		}
+		psils = filtered
+	}
 
 	sils := open_api_models.GettableSilences{}
 	for _, ps := range psils {
@@ -834,6 +846,19 @@ func (api *API) deleteSilenceHandler(params silence_ops.DeleteSilenceParams) mid
 	defer span.End()
 
 	sid := params.SilenceID.String()
+	actor := api.silencePrincipal(params.HTTPRequest)
+	owner, err := api.silenceOwner(ctx, sid)
+	if err != nil {
+		logger.Error("Failed to find silence for delete authorization", "err", err, "id", sid)
+		if errors.Is(err, silence.ErrNotFound) {
+			return silence_ops.NewDeleteSilenceNotFound()
+		}
+		return silence_ops.NewDeleteSilenceInternalServerError().WithPayload(err.Error())
+	}
+	if err := api.currentSilenceAuthorization().AuthorizeWrite(actor, owner); err != nil {
+		logger.Warn("Denied silence delete", "id", sid, "user", actor.Name, "admin", actor.Admin, "err", err)
+		return silence_ops.NewDeleteSilenceForbidden().WithPayload(err.Error())
+	}
 	if err := api.silences.Expire(ctx, sid); err != nil {
 		logger.Error("Failed to expire silence", "err", err)
 		if errors.Is(err, silence.ErrNotFound) {
@@ -868,6 +893,32 @@ func (api *API) postSilencesHandler(params silence_ops.PostSilencesParams) middl
 		msg := "Failed to create silence: end time can't be in the past"
 		logger.Error(msg, "ends_at", sil.EndsAt)
 		return silence_ops.NewPostSilencesBadRequest().WithPayload(msg)
+	}
+
+	actor := api.silencePrincipal(params.HTTPRequest)
+	policy := api.currentSilenceAuthorization()
+
+	if sil.Id != "" {
+		existing, err := api.storedSilence(ctx, sil.Id)
+		if err != nil {
+			logger.Error("Failed to find silence for update authorization", "err", err, "id", sil.Id)
+			if errors.Is(err, silence.ErrNotFound) {
+				return silence_ops.NewPostSilencesNotFound().WithPayload(err.Error())
+			}
+			return silence_ops.NewPostSilencesInternalServerError().WithPayload(err.Error())
+		}
+		if err := policy.AuthorizeWrite(actor, existing.CreatedBy); err != nil {
+			logger.Warn("Denied silence update", "id", sil.Id, "user", actor.Name, "admin", actor.Admin, "err", err)
+			return silence_ops.NewPostSilencesForbidden().WithPayload(err.Error())
+		}
+		preserveSilenceAuditFields(sil, existing)
+	} else if policy != nil && policy.Enforce {
+		if actor.Name == "" {
+			logger.Warn("Denied silence creation without an identified user")
+			return silence_ops.NewPostSilencesForbidden().WithPayload(authz.ErrUnauthenticated.Error())
+		}
+		// The verified caller identity is authoritative for the audit record.
+		sil.CreatedBy = actor.Name
 	}
 
 	if err = api.silences.Set(ctx, sil); err != nil {

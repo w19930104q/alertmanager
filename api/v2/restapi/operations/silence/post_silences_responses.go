@@ -113,6 +113,49 @@ func (o *PostSilencesBadRequest) WriteResponse(rw http.ResponseWriter, producer 
 	}
 }
 
+// PostSilencesForbiddenCode is the HTTP code returned for type PostSilencesForbidden
+const PostSilencesForbiddenCode int = 403
+
+/*
+PostSilencesForbidden The authenticated user is not the creator of the silence and is not an administrator
+
+swagger:response postSilencesForbidden
+*/
+type PostSilencesForbidden struct {
+
+	/*
+	  In: Body
+	*/
+	Payload string `json:"body,omitempty"`
+}
+
+// NewPostSilencesForbidden creates PostSilencesForbidden with default headers values
+func NewPostSilencesForbidden() *PostSilencesForbidden {
+
+	return &PostSilencesForbidden{}
+}
+
+// WithPayload adds the payload to the post silences forbidden response
+func (o *PostSilencesForbidden) WithPayload(payload string) *PostSilencesForbidden {
+	o.Payload = payload
+	return o
+}
+
+// SetPayload sets the payload to the post silences forbidden response
+func (o *PostSilencesForbidden) SetPayload(payload string) {
+	o.Payload = payload
+}
+
+// WriteResponse to the client
+func (o *PostSilencesForbidden) WriteResponse(rw http.ResponseWriter, producer runtime.Producer) {
+
+	rw.WriteHeader(403)
+	payload := o.Payload
+	if err := producer.Produce(rw, payload); err != nil {
+		panic(err) // let the recovery middleware deal with this
+	}
+}
+
 // PostSilencesNotFoundCode is the HTTP code returned for type PostSilencesNotFound
 const PostSilencesNotFoundCode int = 404
 
@@ -150,6 +193,49 @@ func (o *PostSilencesNotFound) SetPayload(payload string) {
 func (o *PostSilencesNotFound) WriteResponse(rw http.ResponseWriter, producer runtime.Producer) {
 
 	rw.WriteHeader(404)
+	payload := o.Payload
+	if err := producer.Produce(rw, payload); err != nil {
+		panic(err) // let the recovery middleware deal with this
+	}
+}
+
+// PostSilencesInternalServerErrorCode is the HTTP code returned for type PostSilencesInternalServerError
+const PostSilencesInternalServerErrorCode int = 500
+
+/*
+PostSilencesInternalServerError Internal server error
+
+swagger:response postSilencesInternalServerError
+*/
+type PostSilencesInternalServerError struct {
+
+	/*
+	  In: Body
+	*/
+	Payload string `json:"body,omitempty"`
+}
+
+// NewPostSilencesInternalServerError creates PostSilencesInternalServerError with default headers values
+func NewPostSilencesInternalServerError() *PostSilencesInternalServerError {
+
+	return &PostSilencesInternalServerError{}
+}
+
+// WithPayload adds the payload to the post silences internal server error response
+func (o *PostSilencesInternalServerError) WithPayload(payload string) *PostSilencesInternalServerError {
+	o.Payload = payload
+	return o
+}
+
+// SetPayload sets the payload to the post silences internal server error response
+func (o *PostSilencesInternalServerError) SetPayload(payload string) {
+	o.Payload = payload
+}
+
+// WriteResponse to the client
+func (o *PostSilencesInternalServerError) WriteResponse(rw http.ResponseWriter, producer runtime.Producer) {
+
+	rw.WriteHeader(500)
 	payload := o.Payload
 	if err := producer.Produce(rw, payload); err != nil {
 		panic(err) // let the recovery middleware deal with this

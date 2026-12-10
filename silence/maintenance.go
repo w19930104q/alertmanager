@@ -17,6 +17,10 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	pb "github.com/prometheus/alertmanager/silence/silencepb"
 )
 
 // MaintenanceFunc represents the function to run as part of the periodic maintenance for silences.
@@ -125,8 +129,7 @@ func (s *Silences) GC() (int, error) {
 
 	// Iterate state map directly (fast - no extra lookups).
 	for _, sv := range s.vi {
-		sil, ok := s.st[sv.id]
-		expire := false
+		meshSilence, ok := s.st[sv.id]
 		if !ok {
 			// Silence in version index but not in state - remove from version index and count error
 			s.metrics.gcErrorsTotal.Inc()
@@ -134,15 +137,17 @@ func (s *Silences) GC() (int, error) {
 			// not adding to targetVi effectively removes it
 			continue
 		}
-		if sil.ExpiresAt == nil || sil.ExpiresAt.AsTime().IsZero() {
-			// Invalid expiration timestamp - remove silence and count error
+
+		remove, invalidExpiration := gcRemovable(meshSilence, now, s.retention)
+		if invalidExpiration {
+			// Invalid retention timestamp; the state check below still protects
+			// silences that are currently active or pending.
 			s.metrics.gcErrorsTotal.Inc()
-			errs = errors.Join(errs, fmt.Errorf("silence %s has zero expiration timestamp", sil.Silence.Id))
-			expire = true
+			errs = errors.Join(errs, fmt.Errorf("silence %s has zero expiration timestamp", meshSilence.Silence.Id))
 		}
-		if expire || !sil.ExpiresAt.AsTime().After(now) {
-			delete(s.st, sil.Silence.Id)
-			delete(s.mi, sil.Silence.Id)
+		if remove {
+			delete(s.st, meshSilence.Silence.Id)
+			delete(s.mi, meshSilence.Silence.Id)
 			n++
 		} else {
 			targetVi = append(targetVi, sv)
@@ -157,4 +162,29 @@ func (s *Silences) GC() (int, error) {
 	s.updateSizeMetrics()
 
 	return n, errs
+}
+
+// gcRemovable reports whether a silence has ended and its retention period has
+// elapsed. The state check is authoritative: a record whose start/end times
+// still make it active or pending is never garbage collected, even if its
+// derived MeshSilence expiration metadata is stale or malformed.
+func gcRemovable(meshSilence *pb.MeshSilence, now time.Time, retention time.Duration) (remove, invalidExpiration bool) {
+	if meshSilence == nil || meshSilence.Silence == nil {
+		return true, true
+	}
+	sil := meshSilence.Silence
+	deadline := meshSilence.ExpiresAt
+	invalidExpiration = deadline == nil || deadline.AsTime().IsZero()
+
+	if StateFromProtoAt(sil, now) != SilenceStateExpired {
+		return false, invalidExpiration
+	}
+
+	if invalidExpiration {
+		if sil.EndsAt == nil || sil.EndsAt.AsTime().IsZero() {
+			return false, invalidExpiration
+		}
+		deadline = timestamppb.New(sil.EndsAt.AsTime().Add(retention))
+	}
+	return !deadline.AsTime().After(now), invalidExpiration
 }

@@ -56,6 +56,10 @@ message Silence {
   // The last notification made to the silence.
   google.protobuf.Timestamp updated_at = 5;
 
+  // The time at which the silence record was first created. This value is
+  // preserved when the same rule is updated in place.
+  google.protobuf.Timestamp created_at = 13;
+
   // DEPRECATED: A set of comments made on the silence.
   repeated Comment comments = 7;
   // Comment for the silence.

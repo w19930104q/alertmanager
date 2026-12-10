@@ -322,8 +322,8 @@ func TestSilenceGCOverTime(t *testing.T) {
 						Pattern: "baz",
 					}},
 				}},
-				StartsAt: timestamppb.New(now),
-				EndsAt:   timestamppb.New(now.Add(time.Minute)),
+				StartsAt: timestamppb.New(now.Add(-2 * time.Minute)),
+				EndsAt:   timestamppb.New(now.Add(-time.Minute)),
 			},
 			ExpiresAt: nil, // Zero expiration - invalid
 		}
@@ -355,6 +355,59 @@ func TestSilenceGCOverTime(t *testing.T) {
 		metricValue := testutil.ToFloat64(s.metrics.gcErrorsTotal)
 		require.Equal(t, float64(2), metricValue)
 	})
+}
+
+func TestGCDoesNotRemoveStillEffectiveSilences(t *testing.T) {
+	t.Parallel()
+
+	s, err := New(Options{Metrics: prometheus.NewRegistry(), Retention: time.Hour})
+	require.NoError(t, err)
+	now := s.nowUTC()
+	matcher := &pb.Matcher{Type: pb.Matcher_EQUAL, Name: "job", Pattern: "gc-safety"}
+
+	active := &pb.MeshSilence{
+		Silence: &pb.Silence{
+			Id:          "active-with-stale-expiration",
+			MatcherSets: []*pb.MatcherSet{{Matchers: []*pb.Matcher{matcher}}},
+			StartsAt:    timestamppb.New(now.Add(-time.Hour)),
+			EndsAt:      timestamppb.New(now.Add(time.Hour)),
+			CreatedAt:   timestamppb.New(now.Add(-2 * time.Hour)),
+		},
+		// Metadata says retention elapsed, but the rule itself is still active.
+		ExpiresAt: timestamppb.New(now.Add(-time.Hour)),
+	}
+	pending := &pb.MeshSilence{
+		Silence: &pb.Silence{
+			Id:          "pending-with-stale-expiration",
+			MatcherSets: []*pb.MatcherSet{{Matchers: []*pb.Matcher{matcher}}},
+			StartsAt:    timestamppb.New(now.Add(time.Hour)),
+			EndsAt:      timestamppb.New(now.Add(2 * time.Hour)),
+		},
+		ExpiresAt: timestamppb.New(now.Add(-time.Hour)),
+	}
+	expired := &pb.MeshSilence{
+		Silence: &pb.Silence{
+			Id:          "expired-past-retention",
+			MatcherSets: []*pb.MatcherSet{{Matchers: []*pb.Matcher{matcher}}},
+			StartsAt:    timestamppb.New(now.Add(-4 * time.Hour)),
+			EndsAt:      timestamppb.New(now.Add(-3 * time.Hour)),
+		},
+		ExpiresAt: timestamppb.New(now.Add(-2 * time.Hour)),
+	}
+	for _, meshSilence := range []*pb.MeshSilence{active, pending, expired} {
+		s.st[meshSilence.Silence.Id] = meshSilence
+		s.indexSilence(meshSilence.Silence)
+	}
+
+	n, err := s.GC()
+	require.NoError(t, err)
+	require.Equal(t, 1, n)
+	require.Contains(t, s.st, active.Silence.Id)
+	require.Contains(t, s.st, pending.Silence.Id)
+	require.NotContains(t, s.st, expired.Silence.Id)
+	require.Contains(t, s.mi, active.Silence.Id)
+	require.Contains(t, s.mi, pending.Silence.Id)
+	require.NotContains(t, s.mi, expired.Silence.Id)
 }
 
 // This tests a regression introduced by https://github.com/prometheus/alertmanager/pull/2689.

@@ -40,6 +40,17 @@ func gettableSilenceFromProtoAt(s *silencepb.Silence, now time.Time) (open_api_m
 	end := strfmt.DateTime(s.EndsAt.AsTime())
 	updated := strfmt.DateTime(s.UpdatedAt.AsTime())
 	state := string(silence.StateFromProtoAt(s, now))
+	var createdAt strfmt.DateTime
+	switch {
+	case s.CreatedAt != nil && !s.CreatedAt.AsTime().IsZero():
+		createdAt = strfmt.DateTime(s.CreatedAt.AsTime())
+	case s.UpdatedAt != nil && !s.UpdatedAt.AsTime().IsZero():
+		// Records written before the created_at field existed use their last
+		// update timestamp as the closest available creation audit time.
+		createdAt = strfmt.DateTime(s.UpdatedAt.AsTime())
+	default:
+		createdAt = strfmt.DateTime(now)
+	}
 	sil := open_api_models.GettableSilence{
 		Silence: open_api_models.Silence{
 			StartsAt:    &start,
@@ -51,6 +62,7 @@ func gettableSilenceFromProtoAt(s *silencepb.Silence, now time.Time) (open_api_m
 		},
 		ID:        &s.Id,
 		UpdatedAt: &updated,
+		CreatedAt: createdAt,
 		Status: &open_api_models.SilenceStatus{
 			State: &state,
 		},

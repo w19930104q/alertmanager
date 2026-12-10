@@ -70,6 +70,11 @@ paths:
           collectionFormat: multi
           items:
             type: string
+        - name: createdBy
+          in: query
+          description: Only return silences created by this user.
+          required: false
+          type: string
         - in: query
           name: active
           type: boolean
@@ -111,6 +116,12 @@ paths:
           description: A silence with the specified ID was not found
           schema:
             type: string
+        '403':
+          description: The authenticated user is not the creator of the silence and is not an administrator
+          schema:
+            type: string
+        '500':
+          $ref: '#/responses/InternalServerError'
   /silence/{silenceID}:
     parameters:
       - in: path
@@ -152,6 +163,10 @@ paths:
           description: A silence with the specified ID was not found
         '500':
           $ref: '#/responses/InternalServerError'
+        '403':
+          description: The authenticated user is not the creator of the silence and is not an administrator
+          schema:
+            type: string
   /alerts:
     get:
       tags:
@@ -396,6 +411,9 @@ definitions:
           status:
             $ref: '#/definitions/silenceStatus'
           updatedAt:
+            type: string
+            format: date-time
+          createdAt:
             type: string
             format: date-time
         required:

@@ -41,6 +41,7 @@ view showConfirmationDialog silence =
             , editButton silence
             , deleteButton silence
             ]
+        , auditView silence
         , div [ class "d-flex align-items-center" ]
             [ span [ class "mr-2" ] [ text "Matchers:" ]
             , div [ class "" ] (List.map matcherButton silence.matchers)
@@ -65,6 +66,24 @@ view showConfirmationDialog silence =
              else
                 Nothing
             )
+        ]
+
+
+auditView : GettableSilence -> Html Msg
+auditView silence =
+    div [ class "text-muted small mb-2" ]
+        [ span [ class "mr-2" ] [ text ("Creator: " ++ silence.createdBy) ]
+        , case silence.createdAt of
+            Just createdAt ->
+                span [] [ text ("Created: " ++ Utils.Date.dateTimeFormat createdAt) ]
+
+            Nothing ->
+                text ""
+        , if String.isEmpty silence.comment then
+            text ""
+
+          else
+            span [ class "ml-3" ] [ text ("Comment: " ++ silence.comment) ]
         ]
 
 

@@ -293,6 +293,12 @@ func init() {
           "200": {
             "description": "Delete silence response"
           },
+          "403": {
+            "description": "The authenticated user is not the creator of the silence and is not an administrator",
+            "schema": {
+              "type": "string"
+            }
+          },
           "404": {
             "description": "A silence with the specified ID was not found"
           },
@@ -328,6 +334,12 @@ func init() {
             "collectionFormat": "multi",
             "description": "A matcher expression to filter silences. For example ` + "`" + `alertname=\"MyAlert\"` + "`" + `. It can be repeated to apply multiple matchers.",
             "name": "filter",
+            "in": "query"
+          },
+          {
+            "type": "string",
+            "description": "Only return silences created by this user.",
+            "name": "createdBy",
             "in": "query"
           },
           {
@@ -399,11 +411,20 @@ func init() {
           "400": {
             "$ref": "#/responses/BadRequest"
           },
+          "403": {
+            "description": "The authenticated user is not the creator of the silence and is not an administrator",
+            "schema": {
+              "type": "string"
+            }
+          },
           "404": {
             "description": "A silence with the specified ID was not found",
             "schema": {
               "type": "string"
             }
+          },
+          "500": {
+            "$ref": "#/responses/InternalServerError"
           }
         }
       }
@@ -636,6 +657,10 @@ func init() {
             "annotations"
           ],
           "properties": {
+            "createdAt": {
+              "type": "string",
+              "format": "date-time"
+            },
             "id": {
               "type": "string"
             },
@@ -1211,6 +1236,12 @@ func init() {
           "200": {
             "description": "Delete silence response"
           },
+          "403": {
+            "description": "The authenticated user is not the creator of the silence and is not an administrator",
+            "schema": {
+              "type": "string"
+            }
+          },
           "404": {
             "description": "A silence with the specified ID was not found"
           },
@@ -1249,6 +1280,12 @@ func init() {
             "collectionFormat": "multi",
             "description": "A matcher expression to filter silences. For example ` + "`" + `alertname=\"MyAlert\"` + "`" + `. It can be repeated to apply multiple matchers.",
             "name": "filter",
+            "in": "query"
+          },
+          {
+            "type": "string",
+            "description": "Only return silences created by this user.",
+            "name": "createdBy",
             "in": "query"
           },
           {
@@ -1329,8 +1366,20 @@ func init() {
               "type": "string"
             }
           },
+          "403": {
+            "description": "The authenticated user is not the creator of the silence and is not an administrator",
+            "schema": {
+              "type": "string"
+            }
+          },
           "404": {
             "description": "A silence with the specified ID was not found",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "500": {
+            "description": "Internal server error",
             "schema": {
               "type": "string"
             }
@@ -1566,6 +1615,10 @@ func init() {
             "annotations"
           ],
           "properties": {
+            "createdAt": {
+              "type": "string",
+              "format": "date-time"
+            },
             "id": {
               "type": "string"
             },

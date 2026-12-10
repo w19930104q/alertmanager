@@ -158,6 +158,15 @@ func cloneSilence(sil *pb.Silence) *pb.Silence {
 	return proto.Clone(sil).(*pb.Silence)
 }
 
+// cloneTimestamp returns a copy of ts when present, or a timestamp for fallback
+// when the stored record predates the creation-time field.
+func cloneTimestamp(ts *timestamppb.Timestamp, fallback time.Time) *timestamppb.Timestamp {
+	if ts != nil && !ts.AsTime().IsZero() {
+		return timestamppb.New(ts.AsTime())
+	}
+	return timestamppb.New(fallback)
+}
+
 func (s *Silences) checkSizeLimits(msil *pb.MeshSilence) error {
 	if s.limits.MaxSilenceSizeBytes != nil {
 		n := proto.Size(msil)
@@ -225,6 +234,9 @@ func (s *Silences) Set(ctx context.Context, sil *pb.Silence) error {
 
 	if ok && canUpdate(prev, sil, now) {
 		sil.UpdatedAt = timestamppb.New(now)
+		if sil.CreatedAt == nil || sil.CreatedAt.AsTime().IsZero() {
+			sil.CreatedAt = cloneTimestamp(prev.CreatedAt, now)
+		}
 		msil := s.toMeshSilence(sil)
 		if err := s.checkSizeLimits(msil); err != nil {
 			return err
@@ -263,6 +275,13 @@ func (s *Silences) Set(ctx context.Context, sil *pb.Silence) error {
 		sil.StartsAt = timestamppb.New(now)
 	}
 	sil.UpdatedAt = timestamppb.New(now)
+	if sil.CreatedAt == nil || sil.CreatedAt.AsTime().IsZero() {
+		var previousCreatedAt *timestamppb.Timestamp
+		if ok && prev != nil {
+			previousCreatedAt = prev.CreatedAt
+		}
+		sil.CreatedAt = cloneTimestamp(previousCreatedAt, now)
+	}
 
 	msil := s.toMeshSilence(sil)
 	if err := s.checkSizeLimits(msil); err != nil {

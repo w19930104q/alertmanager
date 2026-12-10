@@ -175,6 +175,20 @@ mute_time_intervals:
 time_intervals:
   [ - <time_interval> ... ]
 
+# Silence creator ownership and write authorization.
+silence_authorization:
+  # Set to false to disable ownership enforcement. The block is enabled by
+  # default when present.
+  [ enabled: <boolean> | default = true ]
+  # Header set by a trusted authentication proxy containing the username.
+  # When empty, the HTTP Basic Auth username is used.
+  [ user_header: <string> ]
+  # Header set by a trusted authentication proxy indicating an admin role.
+  # Accepted values are true, 1, yes, admin, administrator, and superuser.
+  [ admin_header: <string> ]
+  # Usernames that may modify and delete every silence.
+  [ admin_users: [ <string> ... ] ]
+
 # Optional event recorder configuration.  Captures significant
 # Alertmanager events (startup/shutdown, alert lifecycle, silences,
 # notifications) and ships them to one or more outputs (file, webhook,
@@ -187,6 +201,39 @@ time_intervals:
 # Optional tracing configuration.  Configures distributed tracing for Alertmanager.
 [ tracing: <tracing_config> ]
 ```
+
+## Silence ownership and lifecycle
+
+Each silence stores its creator (`createdBy`), creation time (`createdAt`),
+and comment. The v2 API returns these fields, and `GET /api/v2/silences`
+accepts `createdBy` to filter the list by creator.
+
+The optional top-level `silence_authorization` block enforces ownership for
+`POST /api/v2/silences` updates and `DELETE /api/v2/silence/{id}`:
+
+* A normal user can update or expire only silences whose `createdBy` matches
+  the resolved principal.
+* Users listed in `admin_users`, or callers with a trusted administrator role
+  header, can manage every silence.
+* When the block is absent, Alertmanager keeps its historical trusted-network
+  behavior and uses the `createdBy` value supplied by API clients.
+
+Identity is resolved from the configured `user_header` first, then from the
+HTTP Basic Auth username. Header-based identity must come from a trusted
+reverse proxy that authenticates users and removes or overwrites incoming
+identity headers from clients. Directly exposing Alertmanager with this
+configuration without authenticating or sanitizing those headers would allow
+callers to claim another username. For direct basic authentication, configure
+`basic_auth_users` in the `--web.config.file` web configuration; the web
+server verifies those credentials before the silence handler reads the
+Basic Auth username.
+
+Expired silences are garbage collected by the periodic maintenance loop after
+the configured `--data.retention` period following their end time. Collection
+checks both the retention deadline and the silence state; active or pending
+rules are retained even if stored expiration metadata is inconsistent.
+The default maintenance interval is 15 minutes and the default retention is
+120 hours.
 
 ## Route-related settings
 

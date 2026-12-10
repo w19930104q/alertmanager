@@ -61,6 +61,13 @@ viewSilence activeAlertId alerts silence showPromptDialog =
         , formGroup "Ends at" <| text <| dateTimeFormat silence.endsAt
         , formGroup "Updated at" <| text <| dateTimeFormat silence.updatedAt
         , formGroup "Created by" <| text <| silence.createdBy
+        , formGroup "Created at" <|
+            case silence.createdAt of
+                Just createdAt ->
+                    text <| dateTimeFormat createdAt
+
+                Nothing ->
+                    text "—"
         , formGroup "Comment" <| text silence.comment
         , formGroup "State" <| text <| stateToString silence.status.state
         , formGroup "Matchers" <|

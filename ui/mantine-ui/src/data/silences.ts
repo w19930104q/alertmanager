@@ -1,12 +1,13 @@
 import { useSuspenseAPIQuery } from '@/data/api';
 
-type Silence = {
+export type Silence = {
   id: string;
   status: {
     state: 'active' | 'expired' | 'pending';
   };
   startsAt: string;
   updatedAt: string;
+  createdAt?: string;
   endsAt: string;
   createdBy: string;
   comment: string;
