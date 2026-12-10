@@ -15,8 +15,10 @@ package receiver
 
 import (
 	"testing"
+	"time"
 
 	commoncfg "github.com/prometheus/common/config"
+	"github.com/prometheus/common/model"
 	"github.com/stretchr/testify/require"
 
 	amcommoncfg "github.com/prometheus/alertmanager/config/common"
@@ -87,4 +89,29 @@ func TestBuildReceiverIntegrations(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBuildReceiverIntegrationsAttachesQueuePolicy(t *testing.T) {
+	t.Parallel()
+
+	rate := config.NotificationRate(5)
+	receiver := config.Receiver{
+		Name:          "foo",
+		SendRateLimit: &rate,
+		SendRateBurst: 2,
+		MergeCooldown: model.Duration(time.Minute),
+		WebhookConfigs: []*webhook.WebhookConfig{
+			{HTTPConfig: &commoncfg.HTTPClientConfig{}},
+		},
+	}
+
+	integrations, err := BuildReceiverIntegrations(receiver, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, integrations, 1)
+
+	policy, ok := integrations[0].QueuePolicy()
+	require.True(t, ok)
+	require.Equal(t, 5.0, policy.Rate)
+	require.Equal(t, 2, policy.Burst)
+	require.Equal(t, time.Minute, policy.Cooldown)
 }

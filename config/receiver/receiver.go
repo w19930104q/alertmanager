@@ -118,5 +118,15 @@ func BuildReceiverIntegrations(nc config.Receiver, tmpl *template.Template, logg
 		add("mattermost", i, c, func(l *slog.Logger) (notify.Notifier, error) { return mattermost.New(c, tmpl, l, httpOpts...) })
 	}
 
+	policy, queueEnabled, err := nc.NotificationQueuePolicy()
+	if err != nil {
+		return nil, err
+	}
+	if queueEnabled {
+		for i := range integrations {
+			integrations[i] = integrations[i].WithQueuePolicy(policy)
+		}
+	}
+
 	return integrations, errs
 }

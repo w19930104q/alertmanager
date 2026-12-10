@@ -1,0 +1,21 @@
+# Example configuration for protecting a downstream webhook from an alert
+# storm. Each webhook integration gets an independent persistent queue and a
+# maximum sustained send rate of one notification batch per second.
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: rate-limited-webhook
+  group_by: ['alertname', 'cluster', 'service']
+  group_wait: 1s
+  group_interval: 10s
+  repeat_interval: 1h
+
+receivers:
+  - name: rate-limited-webhook
+    send_rate_limit: 1/s
+    send_rate_burst: 1
+    merge_cooldown: 1m
+    webhook_configs:
+      - url: http://127.0.0.1:18080/hook
+        send_resolved: true

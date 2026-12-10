@@ -33,6 +33,7 @@ import (
 	"github.com/prometheus/alertmanager/inhibit"
 	"github.com/prometheus/alertmanager/nflog"
 	"github.com/prometheus/alertmanager/nflog/nflogpb"
+	"github.com/prometheus/alertmanager/notify/queue"
 	"github.com/prometheus/alertmanager/silence"
 	"github.com/prometheus/alertmanager/timeinterval"
 	"github.com/prometheus/alertmanager/tracing"
@@ -121,6 +122,7 @@ type Integration struct {
 	name         string
 	idx          int
 	receiverName string
+	queuePolicy  *queue.Policy
 }
 
 // NewIntegration returns a new integration.
@@ -132,6 +134,22 @@ func NewIntegration(notifier Notifier, rs ResolvedSender, name string, idx int, 
 		idx:          idx,
 		receiverName: receiverName,
 	}
+}
+
+// WithQueuePolicy returns a copy of the integration with the queue policy
+// attached.
+func (i Integration) WithQueuePolicy(policy queue.Policy) Integration {
+	p := policy.Normalized()
+	i.queuePolicy = &p
+	return i
+}
+
+// QueuePolicy returns the optional queue policy for the integration.
+func (i Integration) QueuePolicy() (queue.Policy, bool) {
+	if i.queuePolicy == nil {
+		return queue.Policy{}, false
+	}
+	return *i.queuePolicy, true
 }
 
 // Notify implements the Notifier interface.
@@ -196,14 +214,22 @@ type PipelineBuilder struct {
 	metrics  *Metrics
 	ff       featurecontrol.Flagger
 	recorder eventrecorder.Recorder
+	queue    *queue.Manager
+	logger   *slog.Logger
 }
 
-func NewPipelineBuilder(r prometheus.Registerer, ff featurecontrol.Flagger, recorder eventrecorder.Recorder) *PipelineBuilder {
-	return &PipelineBuilder{
+// NewPipelineBuilder returns a new PipelineBuilder.
+func NewPipelineBuilder(r prometheus.Registerer, ff featurecontrol.Flagger, recorder eventrecorder.Recorder, opts ...PipelineOption) *PipelineBuilder {
+	pb := &PipelineBuilder{
 		metrics:  NewMetrics(r, ff),
 		ff:       ff,
 		recorder: recorder,
+		logger:   slog.New(slog.DiscardHandler),
 	}
+	for _, opt := range opts {
+		opt(pb)
+	}
+	return pb
 }
 
 // New returns a map of receivers to Stages.
@@ -215,7 +241,7 @@ func (pb *PipelineBuilder) New(
 	intervener *timeinterval.Intervener,
 	notificationLog NotificationLog,
 	peer Peer,
-) RoutingStage {
+) (RoutingStage, error) {
 	rs := make(RoutingStage, len(receivers))
 
 	ms := NewClusterGossipSettleStage(peer)
@@ -225,7 +251,10 @@ func (pb *PipelineBuilder) New(
 	ss := NewMuteStage(silencer, pb.metrics)
 
 	for name := range receivers {
-		st := createReceiverStage(name, receivers[name], wait, notificationLog, pb.metrics, pb.recorder, pb.ff)
+		st, err := createReceiverStage(name, receivers[name], wait, notificationLog, pb.metrics, pb.recorder, pb.ff, pb.queue, pb.logger)
+		if err != nil {
+			return nil, err
+		}
 		if pb.ff.EnableMutedAlertsInNflog() {
 			rs[name] = MutedMultiStage{ms, is, tas, tms, ss, st}
 			continue
@@ -235,7 +264,7 @@ func (pb *PipelineBuilder) New(
 
 	pb.metrics.InitializeFor(receivers)
 
-	return rs
+	return rs, nil
 }
 
 // createReceiverStage creates a pipeline of stages for a receiver.
@@ -247,7 +276,9 @@ func createReceiverStage(
 	metrics *Metrics,
 	recorder eventrecorder.Recorder,
 	ff featurecontrol.Flagger,
-) Stage {
+	queueManager *queue.Manager,
+	logger *slog.Logger,
+) (Stage, error) {
 	var fs FanoutStage
 	for i := range integrations {
 		recv := &nflogpb.Receiver{
@@ -255,10 +286,31 @@ func createReceiverStage(
 			Integration: integrations[i].Name(),
 			Idx:         uint32(integrations[i].Index()),
 		}
+		retryStage := NewRetryStage(integrations[i], name, metrics, recorder)
+		var sendStage Stage = retryStage
+
+		if queueManager != nil {
+			if policy, ok := integrations[i].QueuePolicy(); ok && policy.Enabled() {
+				q, err := queueManager.Queue(queue.Identity{
+					Receiver:    name,
+					Integration: integrations[i].Name(),
+					Index:       integrations[i].Index(),
+				}, policy, func(ctx context.Context, job *queue.Job) error {
+					qctx := queueContext(ctx, job)
+					_, _, err := retryStage.Exec(qctx, logger, job.Alerts...)
+					return err
+				})
+				if err != nil {
+					return nil, fmt.Errorf("create notification queue for receiver %q integration %s[%d]: %w", name, integrations[i].Name(), integrations[i].Index(), err)
+				}
+				sendStage = NewQueueStage(q)
+			}
+		}
+
 		stages := []Stage{
 			NewClusterWaitStage(wait),
 			NewDedupStage(&integrations[i], notificationLog, recv),
-			NewRetryStage(integrations[i], name, metrics, recorder),
+			sendStage,
 			NewSetNotifiesStage(notificationLog, recv, ff),
 		}
 
@@ -268,7 +320,7 @@ func createReceiverStage(
 		}
 		fs = append(fs, MultiStage(stages))
 	}
-	return fs
+	return fs, nil
 }
 
 // RoutingStage executes the inner stages based on the receiver specified in

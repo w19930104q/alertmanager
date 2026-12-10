@@ -173,7 +173,7 @@ func (r *reloader) reload(conf *config.Config) error {
 		pipelinePeer = r.peer
 	}
 
-	pipeline := r.pipelineBuilder.New(
+	pipeline, err := r.pipelineBuilder.New(
 		receivers,
 		r.waitFunc,
 		newInhibitor,
@@ -182,6 +182,9 @@ func (r *reloader) reload(conf *config.Config) error {
 		r.notificationLog,
 		pipelinePeer,
 	)
+	if err != nil {
+		return fmt.Errorf("build notification pipeline: %w", err)
+	}
 
 	r.metrics.configuredReceivers.Set(float64(len(activeReceivers)))
 	r.metrics.configuredIntegrations.Set(float64(integrationsNum))

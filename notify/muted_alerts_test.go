@@ -281,13 +281,14 @@ func TestPipelineBuilderTimeIntervalMuteReasons(t *testing.T) {
 					notified = append(notified, alerts...)
 					return Success()
 				}), sendResolved(true), "test", 0, "test")
-				pipeline := NewPipelineBuilder(reg, feature.flags, recorder).New(
+				pipeline, err := NewPipelineBuilder(reg, feature.flags, recorder).New(
 					map[string][]Integration{"test": {integration}},
 					func() time.Duration { return 0 },
 					inhibit.NewInhibitor(nil, nil, logger, recorder),
 					silence.NewSilencer(silences, logger, recorder),
 					intervener, notificationLog, nil,
 				)
+				require.NoError(t, err)
 				a := firingAlert("test")
 				am := marker.NewAlertMarker()
 

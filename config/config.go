@@ -964,6 +964,23 @@ type Receiver struct {
 	// Labels attached to this receiver for querying and filtering.
 	Labels map[string]string `yaml:"labels,omitempty" json:"labels,omitempty"`
 
+	// SendRateLimit is the maximum number of notification batches sent to
+	// each integration in this receiver per second. A non-positive value
+	// disables rate-limited queueing.
+	SendRateLimit *NotificationRate `yaml:"send_rate_limit,omitempty" json:"send_rate_limit,omitempty"`
+	// RateLimit is a concise alias for SendRateLimit.
+	RateLimit *NotificationRate `yaml:"rate_limit,omitempty" json:"rate_limit,omitempty"`
+	// SendRateBurst is the maximum immediate burst for the rate limiter.
+	// Zero uses a burst of one.
+	SendRateBurst int `yaml:"send_rate_burst,omitempty" json:"send_rate_burst,omitempty"`
+	// RateBurst is a concise alias for SendRateBurst.
+	RateBurst int `yaml:"rate_burst,omitempty" json:"rate_burst,omitempty"`
+	// MergeCooldown is the window in which identical pending or recently
+	// sent notification batches for the same alert group are coalesced.
+	MergeCooldown model.Duration `yaml:"merge_cooldown,omitempty" json:"merge_cooldown,omitempty"`
+	// Cooldown is a concise alias for MergeCooldown.
+	Cooldown model.Duration `yaml:"cooldown,omitempty" json:"cooldown,omitempty"`
+
 	DiscordConfigs    []*discord.DiscordConfig       `yaml:"discord_configs,omitempty" json:"discord_configs,omitempty"`
 	EmailConfigs      []*email.EmailConfig           `yaml:"email_configs,omitempty" json:"email_configs,omitempty"`
 	IncidentioConfigs []*incidentio.IncidentioConfig `yaml:"incidentio_configs,omitempty" json:"incidentio_configs,omitempty"`
@@ -1000,5 +1017,8 @@ func (c *Receiver) UnmarshalYAML(unmarshal func(any) error) error {
 		return fmt.Errorf("receiver label \"name\" must match receiver name %q, got %q", c.Name, v)
 	}
 	c.Labels["name"] = c.Name
+	if _, _, err := c.NotificationQueuePolicy(); err != nil {
+		return err
+	}
 	return nil
 }

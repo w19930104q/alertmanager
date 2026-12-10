@@ -41,6 +41,7 @@ import (
 	"github.com/prometheus/alertmanager/httpserver"
 	"github.com/prometheus/alertmanager/nflog"
 	"github.com/prometheus/alertmanager/notify"
+	"github.com/prometheus/alertmanager/notify/queue"
 	"github.com/prometheus/alertmanager/provider/mem"
 	"github.com/prometheus/alertmanager/silence"
 	"github.com/prometheus/alertmanager/tracing"
@@ -201,6 +202,16 @@ func (a *App) setup() error {
 	if err := os.MkdirAll(opts.DataDir, 0o777); err != nil {
 		return fmt.Errorf("unable to create data directory: %w", err)
 	}
+
+	notificationQueue, err := queue.NewManager(queue.Options{
+		RootDir:    filepath.Join(opts.DataDir, "notification_queue"),
+		Logger:     logger,
+		Registerer: reg,
+	})
+	if err != nil {
+		return fmt.Errorf("create persistent notification queue: %w", err)
+	}
+	a.onStop("notification queue", notificationQueue.Close)
 
 	tlsTransportConfig, err := cluster.GetTLSTransportConfig(opts.TLSConfigFile)
 	if err != nil {
@@ -479,13 +490,16 @@ func (a *App) setup() error {
 		metrics:                     m,
 		notificationLog:             notificationLog,
 		peer:                        peer,
-		pipelineBuilder:             notify.NewPipelineBuilder(reg, ff, eventRec),
-		retention:                   opts.Retention,
-		silencer:                    silencer,
-		startTime:                   startTime,
-		timeoutFunc:                 timeoutFunc,
-		tracingMgr:                  tracingManager,
-		waitFunc:                    waitFunc,
+		pipelineBuilder: notify.NewPipelineBuilder(reg, ff, eventRec,
+			notify.WithNotificationQueueManager(notificationQueue),
+			notify.WithPipelineLogger(logger.With("component", "notification-pipeline")),
+		),
+		retention:   opts.Retention,
+		silencer:    silencer,
+		startTime:   startTime,
+		timeoutFunc: timeoutFunc,
+		tracingMgr:  tracingManager,
+		waitFunc:    waitFunc,
 	}
 	a.onStop("dispatcher+inhibitor", r.stop)
 

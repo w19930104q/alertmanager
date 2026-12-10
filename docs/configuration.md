@@ -861,6 +861,35 @@ name: <string>
 labels:
   [ <labelname>: <labelvalue>, ... ]
 
+# Rate-limited persistent notification queue.
+#
+# When send_rate_limit is positive, each integration in this receiver gets
+# its own durable FIFO queue. Notification batches that exceed the configured
+# rate are stored under <storage.path>/notification_queue and sent at most at
+# the configured rate. Queued jobs are removed only after delivery succeeds;
+# Alertmanager recovers unfinished jobs after a restart and continues sending
+# them. Queueing happens after alert deduplication and does not block alert
+# ingestion or the HTTP API.
+#
+# The rate may be a number of batches per second (for example `10`), an
+# explicit rate string (`"10/s"` or `"10 per second"`), or a duration interval
+# (`100ms` means one batch every 100ms, i.e. 10 batches/s). A zero or omitted
+# value disables the queue and preserves the synchronous delivery path.
+[ send_rate_limit: <rate> | default = 0 ]
+
+# Maximum number of batches allowed as an immediate token-bucket burst.
+# A zero value uses a burst of one, which spaces sends evenly.
+[ send_rate_burst: <int> | default = 1 ]
+
+# Window in which repeated batches for the same aggregation group with the
+# same alert state are coalesced. Pending batches for the same group are also
+# merged while waiting in the queue. A zero value disables additional
+# cooldown coalescing after a batch has been dispatched.
+[ merge_cooldown: <duration> | default = 0s ]
+
+# The shorter names rate_limit, rate_burst and cooldown are accepted as
+# aliases for send_rate_limit, send_rate_burst and merge_cooldown.
+
 # Configurations for several notification integrations.
 discord_configs:
   [ - <discord_config>, ... ]
