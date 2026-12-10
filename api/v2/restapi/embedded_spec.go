@@ -251,6 +251,47 @@ func init() {
         }
       }
     },
+    "/receivers/diagnostics": {
+      "get": {
+        "description": "Get paginated delivery diagnostics for receivers",
+        "tags": [
+          "receiver"
+        ],
+        "operationId": "getReceiverDiagnostics",
+        "parameters": [
+          {
+            "type": "string",
+            "description": "Opaque pagination cursor returned by the previous page.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32",
+            "default": 50,
+            "description": "Maximum number of receivers to return.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Get receiver diagnostics response",
+            "schema": {
+              "$ref": "#/definitions/receiverDiagnosticsResponse"
+            }
+          },
+          "400": {
+            "$ref": "#/responses/BadRequest"
+          },
+          "500": {
+            "$ref": "#/responses/InternalServerError"
+          }
+        }
+      }
+    },
     "/silence/{silenceID}": {
       "get": {
         "description": "Get a silence by its ID",
@@ -764,6 +805,66 @@ func init() {
           "$ref": "#/definitions/labelSet"
         },
         "name": {
+          "type": "string"
+        }
+      }
+    },
+    "receiverDeliveryDiagnostics": {
+      "type": "object",
+      "required": [
+        "receiver_name",
+        "success_count",
+        "failure_count"
+      ],
+      "properties": {
+        "failure_count": {
+          "description": "Number of failed receiver deliveries since the process started.",
+          "type": "integer",
+          "format": "int64"
+        },
+        "last_error_at": {
+          "description": "Time of the most recent delivery error.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "last_error_summary": {
+          "description": "Sanitized summary of the most recent delivery error.",
+          "type": "string"
+        },
+        "last_failure_at": {
+          "description": "Time of the most recent failed receiver delivery.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "last_success_at": {
+          "description": "Time of the most recent successful receiver delivery.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "receiver_name": {
+          "description": "Name of the receiver.",
+          "type": "string"
+        },
+        "success_count": {
+          "description": "Number of successful receiver deliveries since the process started.",
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "receiverDiagnosticsResponse": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/receiverDeliveryDiagnostics"
+          }
+        },
+        "next_cursor": {
           "type": "string"
         }
       }
@@ -1166,6 +1267,53 @@ func init() {
         }
       }
     },
+    "/receivers/diagnostics": {
+      "get": {
+        "description": "Get paginated delivery diagnostics for receivers",
+        "tags": [
+          "receiver"
+        ],
+        "operationId": "getReceiverDiagnostics",
+        "parameters": [
+          {
+            "type": "string",
+            "description": "Opaque pagination cursor returned by the previous page.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32",
+            "default": 50,
+            "description": "Maximum number of receivers to return.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Get receiver diagnostics response",
+            "schema": {
+              "$ref": "#/definitions/receiverDiagnosticsResponse"
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "/silence/{silenceID}": {
       "get": {
         "description": "Get a silence by its ID",
@@ -1694,6 +1842,66 @@ func init() {
           "$ref": "#/definitions/labelSet"
         },
         "name": {
+          "type": "string"
+        }
+      }
+    },
+    "receiverDeliveryDiagnostics": {
+      "type": "object",
+      "required": [
+        "receiver_name",
+        "success_count",
+        "failure_count"
+      ],
+      "properties": {
+        "failure_count": {
+          "description": "Number of failed receiver deliveries since the process started.",
+          "type": "integer",
+          "format": "int64"
+        },
+        "last_error_at": {
+          "description": "Time of the most recent delivery error.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "last_error_summary": {
+          "description": "Sanitized summary of the most recent delivery error.",
+          "type": "string"
+        },
+        "last_failure_at": {
+          "description": "Time of the most recent failed receiver delivery.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "last_success_at": {
+          "description": "Time of the most recent successful receiver delivery.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "receiver_name": {
+          "description": "Name of the receiver.",
+          "type": "string"
+        },
+        "success_count": {
+          "description": "Number of successful receiver deliveries since the process started.",
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "receiverDiagnosticsResponse": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/receiverDeliveryDiagnostics"
+          }
+        },
+        "next_cursor": {
           "type": "string"
         }
       }

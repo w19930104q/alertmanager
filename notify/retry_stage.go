@@ -23,6 +23,7 @@ import (
 	"github.com/prometheus/common/model"
 
 	"github.com/prometheus/alertmanager/alert"
+	"github.com/prometheus/alertmanager/deliverydiagnostics"
 	"github.com/prometheus/alertmanager/eventrecorder"
 )
 
@@ -34,10 +35,11 @@ type RetryStage struct {
 	metrics     *Metrics
 	labelValues []string
 	recorder    eventrecorder.Recorder
+	diagnostics *deliverydiagnostics.Store
 }
 
 // NewRetryStage returns a new instance of a RetryStage.
-func NewRetryStage(i Integration, groupName string, metrics *Metrics, recorder eventrecorder.Recorder) *RetryStage {
+func NewRetryStage(i Integration, groupName string, metrics *Metrics, recorder eventrecorder.Recorder, diagnostics *deliverydiagnostics.Store) *RetryStage {
 	labelValues := []string{i.Name()}
 
 	if metrics.ff.EnableReceiverNamesInMetrics() {
@@ -50,6 +52,7 @@ func NewRetryStage(i Integration, groupName string, metrics *Metrics, recorder e
 		metrics:     metrics,
 		labelValues: labelValues,
 		recorder:    recorder,
+		diagnostics: diagnostics,
 	}
 }
 
@@ -72,6 +75,9 @@ func (r RetryStage) Exec(ctx context.Context, l *slog.Logger, alerts ...*alert.A
 
 	ctx, alerts, failureReason, err := r.exec(ctx, l, alerts...)
 	if err != nil {
+		if r.diagnostics != nil {
+			r.diagnostics.RecordFailure(ctx, r.groupName, err)
+		}
 		r.integration.recordFailure(span, failureReason, err)
 		r.metrics.numTotalFailedNotifications.WithLabelValues(append(r.labelValues, failureReason.String())...).Inc()
 		if errors.Is(ctx.Err(), context.Canceled) {
@@ -79,6 +85,8 @@ func (r RetryStage) Exec(ctx context.Context, l *slog.Logger, alerts ...*alert.A
 		} else {
 			l.Error("Notify failed", "reason", failureReason.String(), "err", err)
 		}
+	} else if r.diagnostics != nil {
+		r.diagnostics.RecordSuccess(ctx, r.groupName)
 	}
 	return ctx, alerts, err
 }

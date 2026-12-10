@@ -17,6 +17,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -44,6 +45,7 @@ import (
 	receiver_ops "github.com/prometheus/alertmanager/api/v2/restapi/operations/receiver"
 	silence_ops "github.com/prometheus/alertmanager/api/v2/restapi/operations/silence"
 	"github.com/prometheus/alertmanager/config"
+	"github.com/prometheus/alertmanager/deliverydiagnostics"
 	"github.com/prometheus/alertmanager/dispatch"
 	"github.com/prometheus/alertmanager/eventrecorder"
 	"github.com/prometheus/alertmanager/featurecontrol"
@@ -789,6 +791,104 @@ receivers:
 		require.Equal(t, tc.expectedCode, w.Code)
 		require.Equal(t, tc.body, string(body))
 	}
+}
+
+func TestGetReceiverDiagnosticsHandler(t *testing.T) {
+	t.Parallel()
+
+	diagnostics := deliverydiagnostics.NewStore()
+	diagnostics.SetReceivers([]string{"team-b", "team-a"})
+	diagnostics.RecordSuccess(context.Background(), "team-a")
+	diagnostics.RecordFailure(context.Background(), "team-b", errors.New("https://example.test/private?token=secret: failed"))
+
+	api := API{
+		uptime:              time.Now(),
+		logger:              promslog.NewNopLogger(),
+		alertmanagerConfig:  &config.Config{},
+		deliveryDiagnostics: diagnostics,
+	}
+	limit := int32(1)
+
+	responder := api.getReceiverDiagnosticsHandler(receiver_ops.GetReceiverDiagnosticsParams{
+		HTTPRequest: httptest.NewRequest(http.MethodGet, "/api/v2/receivers/diagnostics?limit=1", nil),
+		Limit:       &limit,
+	})
+	w := httptest.NewRecorder()
+	responder.WriteResponse(w, runtime.TextProducer())
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var firstPage open_api_models.ReceiverDiagnosticsResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &firstPage))
+	require.Len(t, firstPage.Items, 1)
+	require.Equal(t, "team-a", *firstPage.Items[0].ReceiverName)
+	require.Equal(t, int64(1), *firstPage.Items[0].SuccessCount)
+	require.NotEmpty(t, firstPage.NextCursor)
+
+	cursor := firstPage.NextCursor
+	responder = api.getReceiverDiagnosticsHandler(receiver_ops.GetReceiverDiagnosticsParams{
+		HTTPRequest: httptest.NewRequest(http.MethodGet, "/api/v2/receivers/diagnostics", nil),
+		Cursor:      &cursor,
+		Limit:       &limit,
+	})
+	w = httptest.NewRecorder()
+	responder.WriteResponse(w, runtime.TextProducer())
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var secondPage open_api_models.ReceiverDiagnosticsResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &secondPage))
+	require.Len(t, secondPage.Items, 1)
+	require.Equal(t, "team-b", *secondPage.Items[0].ReceiverName)
+	require.Equal(t, int64(1), *secondPage.Items[0].FailureCount)
+	require.Contains(t, secondPage.Items[0].LastErrorSummary, "https://example.test")
+	require.NotContains(t, secondPage.Items[0].LastErrorSummary, "secret")
+	require.NotContains(t, secondPage.Items[0].LastErrorSummary, "/private")
+	require.Empty(t, secondPage.NextCursor)
+}
+
+func TestGetReceiverDiagnosticsHandlerWithoutStore(t *testing.T) {
+	t.Parallel()
+
+	api := API{
+		uptime:             time.Now(),
+		logger:             promslog.NewNopLogger(),
+		alertmanagerConfig: &config.Config{},
+	}
+	limit := int32(50)
+
+	w := httptest.NewRecorder()
+	api.getReceiverDiagnosticsHandler(receiver_ops.GetReceiverDiagnosticsParams{
+		HTTPRequest: httptest.NewRequest(http.MethodGet, "/api/v2/receivers/diagnostics", nil),
+		Limit:       &limit,
+	}).WriteResponse(w, runtime.TextProducer())
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var response open_api_models.ReceiverDiagnosticsResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+	require.Empty(t, response.Items)
+}
+
+func TestGetReceiverDiagnosticsHandlerRejectsInvalidCursor(t *testing.T) {
+	t.Parallel()
+
+	diagnostics := deliverydiagnostics.NewStore()
+	diagnostics.SetReceivers([]string{"team-a"})
+	api := API{
+		uptime:              time.Now(),
+		logger:              promslog.NewNopLogger(),
+		alertmanagerConfig:  &config.Config{},
+		deliveryDiagnostics: diagnostics,
+	}
+	cursor := "%zz"
+	limit := int32(50)
+
+	w := httptest.NewRecorder()
+	api.getReceiverDiagnosticsHandler(receiver_ops.GetReceiverDiagnosticsParams{
+		HTTPRequest: httptest.NewRequest(http.MethodGet, "/api/v2/receivers/diagnostics", nil),
+		Cursor:      &cursor,
+		Limit:       &limit,
+	}).WriteResponse(w, runtime.TextProducer())
+
+	require.Equal(t, http.StatusBadRequest, w.Code)
 }
 
 func TestGetReceiversHandlerWithLabels(t *testing.T) {

@@ -27,6 +27,7 @@ import (
 	"github.com/prometheus/alertmanager/cluster"
 	"github.com/prometheus/alertmanager/config"
 	"github.com/prometheus/alertmanager/config/receiver"
+	"github.com/prometheus/alertmanager/deliverydiagnostics"
 	"github.com/prometheus/alertmanager/dispatch"
 	"github.com/prometheus/alertmanager/eventrecorder"
 	"github.com/prometheus/alertmanager/inhibit"
@@ -51,17 +52,18 @@ import (
 // cohesive, independently testable place.
 type reloader struct {
 	// Long-lived components: created once during startup.
-	alerts            provider.Alerts
-	apih              *api.API
-	dispatcherMetrics *dispatch.DispatcherMetrics
-	eventRecorder     eventrecorder.Recorder
-	logger            *slog.Logger
-	metrics           *metrics
-	notificationLog   notify.NotificationLog
-	peer              *cluster.Peer
-	pipelineBuilder   *notify.PipelineBuilder
-	silencer          *silence.Silencer
-	tracingMgr        *tracing.Manager
+	alerts              provider.Alerts
+	apih                *api.API
+	dispatcherMetrics   *dispatch.DispatcherMetrics
+	eventRecorder       eventrecorder.Recorder
+	logger              *slog.Logger
+	metrics             *metrics
+	notificationLog     notify.NotificationLog
+	peer                *cluster.Peer
+	pipelineBuilder     *notify.PipelineBuilder
+	deliveryDiagnostics *deliverydiagnostics.Store
+	silencer            *silence.Silencer
+	tracingMgr          *tracing.Manager
 
 	// Short-lived components: atomically swapped on every reload.
 	dispatcher atomic.Pointer[dispatch.Dispatcher]
@@ -113,6 +115,7 @@ func (r *reloader) reload(conf *config.Config) error {
 
 	// Build the map of receiver to integrations.
 	receivers := make(map[string][]notify.Integration, len(activeReceivers))
+	receiverNames := make([]string, 0, len(activeReceivers))
 	var integrationsNum int
 	for _, rcv := range conf.Receivers {
 		if _, found := activeReceivers[rcv.Name]; !found {
@@ -126,7 +129,12 @@ func (r *reloader) reload(conf *config.Config) error {
 		}
 		// rcv.Name is guaranteed to be unique across all receivers.
 		receivers[rcv.Name] = integrations
+		receiverNames = append(receiverNames, rcv.Name)
 		integrationsNum += len(integrations)
+	}
+	if r.deliveryDiagnostics != nil {
+		r.deliveryDiagnostics.SetReceivers(receiverNames)
+		r.deliveryDiagnostics.AddConfigSecrets(conf)
 	}
 
 	// Build the map of time interval names to time interval definitions.

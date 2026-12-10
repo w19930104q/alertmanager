@@ -78,6 +78,13 @@ func configureAPI(api *operations.AlertmanagerAPI) http.Handler {
 			return middleware.NotImplemented("operation alert.GetAlerts has not yet been implemented")
 		})
 	}
+	if api.ReceiverGetReceiverDiagnosticsHandler == nil {
+		api.ReceiverGetReceiverDiagnosticsHandler = receiver.GetReceiverDiagnosticsHandlerFunc(func(params receiver.GetReceiverDiagnosticsParams) middleware.Responder {
+			_ = params
+
+			return middleware.NotImplemented("operation receiver.GetReceiverDiagnostics has not yet been implemented")
+		})
+	}
 	if api.ReceiverGetReceiversHandler == nil {
 		api.ReceiverGetReceiversHandler = receiver.GetReceiversHandlerFunc(func(params receiver.GetReceiversParams) middleware.Responder {
 			_ = params

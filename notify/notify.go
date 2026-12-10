@@ -28,6 +28,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/prometheus/alertmanager/alert"
+	"github.com/prometheus/alertmanager/deliverydiagnostics"
 	"github.com/prometheus/alertmanager/eventrecorder"
 	"github.com/prometheus/alertmanager/featurecontrol"
 	"github.com/prometheus/alertmanager/inhibit"
@@ -193,16 +194,18 @@ type NotificationLog interface {
 }
 
 type PipelineBuilder struct {
-	metrics  *Metrics
-	ff       featurecontrol.Flagger
-	recorder eventrecorder.Recorder
+	metrics             *Metrics
+	ff                  featurecontrol.Flagger
+	recorder            eventrecorder.Recorder
+	deliveryDiagnostics *deliverydiagnostics.Store
 }
 
-func NewPipelineBuilder(r prometheus.Registerer, ff featurecontrol.Flagger, recorder eventrecorder.Recorder) *PipelineBuilder {
+func NewPipelineBuilder(r prometheus.Registerer, ff featurecontrol.Flagger, recorder eventrecorder.Recorder, diagnostics *deliverydiagnostics.Store) *PipelineBuilder {
 	return &PipelineBuilder{
-		metrics:  NewMetrics(r, ff),
-		ff:       ff,
-		recorder: recorder,
+		metrics:             NewMetrics(r, ff),
+		ff:                  ff,
+		recorder:            recorder,
+		deliveryDiagnostics: diagnostics,
 	}
 }
 
@@ -225,7 +228,7 @@ func (pb *PipelineBuilder) New(
 	ss := NewMuteStage(silencer, pb.metrics)
 
 	for name := range receivers {
-		st := createReceiverStage(name, receivers[name], wait, notificationLog, pb.metrics, pb.recorder, pb.ff)
+		st := createReceiverStage(name, receivers[name], wait, notificationLog, pb.metrics, pb.recorder, pb.ff, pb.deliveryDiagnostics)
 		if pb.ff.EnableMutedAlertsInNflog() {
 			rs[name] = MutedMultiStage{ms, is, tas, tms, ss, st}
 			continue
@@ -247,6 +250,7 @@ func createReceiverStage(
 	metrics *Metrics,
 	recorder eventrecorder.Recorder,
 	ff featurecontrol.Flagger,
+	diagnostics *deliverydiagnostics.Store,
 ) Stage {
 	var fs FanoutStage
 	for i := range integrations {
@@ -258,7 +262,7 @@ func createReceiverStage(
 		stages := []Stage{
 			NewClusterWaitStage(wait),
 			NewDedupStage(&integrations[i], notificationLog, recv),
-			NewRetryStage(integrations[i], name, metrics, recorder),
+			NewRetryStage(integrations[i], name, metrics, recorder, diagnostics),
 			NewSetNotifiesStage(notificationLog, recv, ff),
 		}
 

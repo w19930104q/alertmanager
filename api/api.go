@@ -38,6 +38,7 @@ import (
 	apiv2 "github.com/prometheus/alertmanager/api/v2"
 	"github.com/prometheus/alertmanager/cluster"
 	"github.com/prometheus/alertmanager/config"
+	"github.com/prometheus/alertmanager/deliverydiagnostics"
 	"github.com/prometheus/alertmanager/dispatch"
 	"github.com/prometheus/alertmanager/labelset"
 	"github.com/prometheus/alertmanager/provider"
@@ -114,6 +115,8 @@ type Options struct {
 	// according to the current active configuration. Alerts returned are
 	// filtered by the arguments provided to the function.
 	GroupFunc func(context.Context, func(*dispatch.Route) bool, dispatch.AlertFilter) (dispatch.AlertGroups, map[model.Fingerprint][]string, error)
+	// DeliveryDiagnostics stores recent receiver delivery outcomes.
+	DeliveryDiagnostics *deliverydiagnostics.Store
 }
 
 type effectiveOptions struct {
@@ -198,6 +201,7 @@ func New(opts Options) (*API, error) {
 		opts.Peer,
 		effective.logger.With("version", "v2"),
 		opts.Registry,
+		opts.DeliveryDiagnostics,
 	)
 	if err != nil {
 		return nil, err

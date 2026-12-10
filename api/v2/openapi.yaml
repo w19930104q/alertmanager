@@ -46,6 +46,36 @@ paths:
               $ref: '#/definitions/receiver'
         '400':
           $ref: '#/responses/BadRequest'
+  /receivers/diagnostics:
+    get:
+      tags:
+        - receiver
+      operationId: getReceiverDiagnostics
+      description: Get paginated delivery diagnostics for receivers
+      parameters:
+        - name: cursor
+          in: query
+          description: Opaque pagination cursor returned by the previous page.
+          required: false
+          type: string
+        - name: limit
+          in: query
+          description: Maximum number of receivers to return.
+          required: false
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          default: 50
+      responses:
+        '200':
+          description: Get receiver diagnostics response
+          schema:
+            $ref: '#/definitions/receiverDiagnosticsResponse'
+        '400':
+          $ref: '#/responses/BadRequest'
+        '500':
+          $ref: '#/responses/InternalServerError'
   /silences:
     get:
       tags:
@@ -568,6 +598,50 @@ definitions:
         type: string
     required:
       - name
+  receiverDiagnosticsResponse:
+    type: object
+    properties:
+      items:
+        type: array
+        items:
+          $ref: '#/definitions/receiverDeliveryDiagnostics'
+      next_cursor:
+        type: string
+    required:
+      - items
+  receiverDeliveryDiagnostics:
+    type: object
+    properties:
+      receiver_name:
+        type: string
+        description: Name of the receiver.
+      success_count:
+        type: integer
+        format: int64
+        description: Number of successful receiver deliveries since the process started.
+      failure_count:
+        type: integer
+        format: int64
+        description: Number of failed receiver deliveries since the process started.
+      last_success_at:
+        type: string
+        format: date-time
+        description: Time of the most recent successful receiver delivery.
+      last_failure_at:
+        type: string
+        format: date-time
+        description: Time of the most recent failed receiver delivery.
+      last_error_summary:
+        type: string
+        description: Sanitized summary of the most recent delivery error.
+      last_error_at:
+        type: string
+        format: date-time
+        description: Time of the most recent delivery error.
+    required:
+      - receiver_name
+      - success_count
+      - failure_count
   labelSet:
     type: object
     additionalProperties:

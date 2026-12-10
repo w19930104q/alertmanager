@@ -37,6 +37,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/prometheus/alertmanager/alert"
+	"github.com/prometheus/alertmanager/deliverydiagnostics"
 	"github.com/prometheus/alertmanager/eventrecorder"
 	eventsv2 "github.com/prometheus/alertmanager/eventrecorder/events/v2"
 	"github.com/prometheus/alertmanager/featurecontrol"
@@ -468,7 +469,7 @@ func TestRetryStageSkipsMutedGroup(t *testing.T) {
 	}
 	reg := prometheus.NewRegistry()
 	metrics := NewMetrics(reg, featurecontrol.NoopFlags{})
-	r := NewRetryStage(i, "", metrics, eventrecorder.NopRecorder())
+	r := NewRetryStage(i, "", metrics, eventrecorder.NopRecorder(), nil)
 
 	// The group reaches this stage with no alerts because they were all muted.
 	// Nothing is delivered, and the attempt is not counted as a notification.
@@ -529,7 +530,7 @@ func TestRetryStageWithError(t *testing.T) {
 		}),
 		rs: sendResolved(false),
 	}
-	r := NewRetryStage(i, "", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder())
+	r := NewRetryStage(i, "", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder(), nil)
 
 	alerts := []*alert.Alert{
 		alert.New(model.Alert{
@@ -556,6 +557,79 @@ func TestRetryStageWithError(t *testing.T) {
 	require.NotNil(t, resctx)
 }
 
+func TestRetryStageRecordsDeliveryDiagnostics(t *testing.T) {
+	t.Parallel()
+
+	diagnostics := deliverydiagnostics.NewStore()
+	diagnostics.SetReceivers([]string{"receiver"})
+	integration := NewIntegration(notifierFunc(func(context.Context, ...*alert.Alert) NotifyVerdict {
+		return Unrecoverable(errors.New("https://example.test/secret?token=do-not-leak: failed"), ClientErrorReason)
+	}), sendResolved(false), "webhook", 0, "receiver")
+	stage := NewRetryStage(integration, "receiver", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder(), diagnostics)
+	alerts := []*alert.Alert{alert.New(model.Alert{EndsAt: time.Now().Add(time.Hour)}, time.Time{}, false)}
+	ctx := WithFiringAlerts(context.Background(), []uint64{0})
+
+	_, _, err := stage.Exec(ctx, promslog.NewNopLogger(), alerts...)
+	require.Error(t, err)
+
+	page, err := diagnostics.Query(context.Background(), "", 10)
+	require.NoError(t, err)
+	require.Len(t, page.Items, 1)
+	require.Equal(t, "receiver", page.Items[0].ReceiverName)
+	require.Zero(t, page.Items[0].SuccessCount)
+	require.Equal(t, uint64(1), page.Items[0].FailureCount)
+	require.Contains(t, page.Items[0].LastErrorSummary, "https://example.test")
+	require.NotContains(t, page.Items[0].LastErrorSummary, "do-not-leak")
+	require.NotContains(t, page.Items[0].LastErrorSummary, "/secret")
+
+	integration = NewIntegration(notifierFunc(func(context.Context, ...*alert.Alert) NotifyVerdict {
+		return Success()
+	}), sendResolved(false), "webhook", 0, "receiver")
+	stage = NewRetryStage(integration, "receiver", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder(), diagnostics)
+	_, _, err = stage.Exec(ctx, promslog.NewNopLogger(), alerts...)
+	require.NoError(t, err)
+
+	page, err = diagnostics.Query(context.Background(), "", 10)
+	require.NoError(t, err)
+	require.Len(t, page.Items, 1)
+	require.Equal(t, uint64(1), page.Items[0].SuccessCount)
+	require.Equal(t, uint64(1), page.Items[0].FailureCount)
+	require.False(t, page.Items[0].LastSuccessAt.IsZero())
+}
+
+func TestRetryStageDiagnosticsAggregatesIntegrations(t *testing.T) {
+	t.Parallel()
+
+	diagnostics := deliverydiagnostics.NewStore()
+	diagnostics.SetReceivers([]string{"receiver"})
+	alerts := []*alert.Alert{alert.New(model.Alert{EndsAt: time.Now().Add(time.Hour)}, time.Time{}, false)}
+	ctx := WithFiringAlerts(context.Background(), []uint64{0})
+
+	first := NewRetryStage(
+		NewIntegration(notifierFunc(func(context.Context, ...*alert.Alert) NotifyVerdict { return Success() }), sendResolved(true), "webhook", 0, "receiver"),
+		"receiver", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder(), diagnostics,
+	)
+	second := NewRetryStage(
+		NewIntegration(notifierFunc(func(context.Context, ...*alert.Alert) NotifyVerdict {
+			return Unrecoverable(errors.New("failed"), ClientErrorReason)
+		}), sendResolved(true), "email", 0, "receiver"),
+		"receiver", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder(), diagnostics,
+	)
+
+	_, _, err := first.Exec(ctx, promslog.NewNopLogger(), alerts...)
+	require.NoError(t, err)
+	_, _, err = second.Exec(ctx, promslog.NewNopLogger(), alerts...)
+	require.Error(t, err)
+
+	page, err := diagnostics.Query(context.Background(), "", 10)
+	require.NoError(t, err)
+	require.Len(t, page.Items, 1)
+	require.Equal(t, "receiver", page.Items[0].ReceiverName)
+	require.Equal(t, uint64(1), page.Items[0].SuccessCount)
+	require.Equal(t, uint64(1), page.Items[0].FailureCount)
+	require.Contains(t, page.Items[0].LastErrorSummary, "failed")
+}
+
 func TestRetryStageWithErrorCode(t *testing.T) {
 	testcases := map[string]struct {
 		reason        Reason
@@ -574,7 +648,7 @@ func TestRetryStageWithErrorCode(t *testing.T) {
 			}),
 			rs: sendResolved(false),
 		}
-		r := NewRetryStage(i, "", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder())
+		r := NewRetryStage(i, "", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder(), nil)
 
 		alerts := []*alert.Alert{
 			alert.New(model.Alert{
@@ -619,7 +693,7 @@ func TestRetryStageWithContextCanceled(t *testing.T) {
 				}),
 				rs: sendResolved(false),
 			}
-			r := NewRetryStage(i, "", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder())
+			r := NewRetryStage(i, "", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder(), nil)
 			alerts := []*alert.Alert{
 				alert.New(model.Alert{EndsAt: time.Now().Add(time.Hour)}, time.Time{}, false),
 			}
@@ -649,7 +723,7 @@ func TestRetryStageNoResolved(t *testing.T) {
 		}),
 		rs: sendResolved(false),
 	}
-	r := NewRetryStage(i, "", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder())
+	r := NewRetryStage(i, "", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder(), nil)
 
 	alerts := []*alert.Alert{
 		alert.New(model.Alert{
@@ -709,7 +783,7 @@ func TestRetryStageNotificationEventUsesDedupAlertState(t *testing.T) {
 		return Success()
 	}), sendResolved(false), "webhook", 2, "test")
 	dedup := NewDedupStage(&integration, &testNflog{}, &nflogpb.Receiver{})
-	stage := NewRetryStage(integration, "test", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), recorder)
+	stage := NewRetryStage(integration, "test", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), recorder, nil)
 	ctx := eventrecorder.WithEventRecording(context.Background())
 	ctx = WithGroupKey(ctx, "group")
 	ctx = WithRepeatInterval(ctx, time.Hour)
@@ -757,7 +831,7 @@ func TestRetryStageSendResolved(t *testing.T) {
 		}),
 		rs: sendResolved(true),
 	}
-	r := NewRetryStage(i, "", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder())
+	r := NewRetryStage(i, "", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder(), nil)
 
 	alerts := []*alert.Alert{
 		alert.New(model.Alert{
@@ -964,7 +1038,7 @@ func TestMutedGroupIsRecordedInNflog(t *testing.T) {
 			stage := test.newStage([]Stage{
 				muteAllStage{},
 				NewDedupStage(&integration, tnflog, recv),
-				NewRetryStage(integration, "test", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder()),
+				NewRetryStage(integration, "test", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder(), nil),
 				NewSetNotifiesStage(tnflog, recv, test.ff),
 			})
 
@@ -1020,7 +1094,7 @@ func TestReceiverData_PreservationWhenNotifierDoesNotUpdate(t *testing.T) {
 	})
 
 	integration := NewIntegration(notifier, sendResolved(true), "test", 0, "test-receiver")
-	retryStage := NewRetryStage(integration, "test", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder())
+	retryStage := NewRetryStage(integration, "test", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder(), nil)
 	setNotifiesStage := NewSetNotifiesStage(tnflog, recv, featurecontrol.NoopFlags{})
 
 	ctx := context.Background()
@@ -1227,7 +1301,7 @@ func TestNflogStore_NoLeakBetweenNotificationSequences(t *testing.T) {
 	})
 
 	integration := NewIntegration(notifier, sendResolved(true), "test", 0, "test-receiver")
-	retryStage := NewRetryStage(integration, "test", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder())
+	retryStage := NewRetryStage(integration, "test", NewMetrics(prometheus.NewRegistry(), featurecontrol.NoopFlags{}), eventrecorder.NopRecorder(), nil)
 	setNotifiesStage := NewSetNotifiesStage(tnflog, recv, featurecontrol.NoopFlags{})
 
 	alerts := []*alert.Alert{

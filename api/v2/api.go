@@ -47,6 +47,7 @@ import (
 	silence_ops "github.com/prometheus/alertmanager/api/v2/restapi/operations/silence"
 	"github.com/prometheus/alertmanager/cluster"
 	"github.com/prometheus/alertmanager/config"
+	"github.com/prometheus/alertmanager/deliverydiagnostics"
 	"github.com/prometheus/alertmanager/dispatch"
 	"github.com/prometheus/alertmanager/eventrecorder"
 	"github.com/prometheus/alertmanager/labelset"
@@ -77,8 +78,9 @@ type API struct {
 	route              *dispatch.Route
 	setAlertStatus     setAlertStatusFn
 
-	logger *slog.Logger
-	m      *metrics.Alerts
+	logger              *slog.Logger
+	m                   *metrics.Alerts
+	deliveryDiagnostics *deliverydiagnostics.Store
 
 	Handler http.Handler
 }
@@ -96,15 +98,17 @@ func NewAPI(
 	peer cluster.ClusterPeer,
 	l *slog.Logger,
 	r prometheus.Registerer,
+	diagnostics *deliverydiagnostics.Store,
 ) (*API, error) {
 	api := API{
-		alerts:      alerts,
-		alertGroups: gf,
-		peer:        peer,
-		silences:    silences,
-		logger:      l,
-		m:           metrics.NewAlerts(r),
-		uptime:      time.Now(),
+		alerts:              alerts,
+		alertGroups:         gf,
+		peer:                peer,
+		silences:            silences,
+		logger:              l,
+		m:                   metrics.NewAlerts(r),
+		uptime:              time.Now(),
+		deliveryDiagnostics: diagnostics,
 	}
 
 	// Load embedded swagger file.
@@ -129,6 +133,7 @@ func NewAPI(
 	openAPI.AlertPostAlertsHandler = alert_ops.PostAlertsHandlerFunc(api.postAlertsHandler)
 	openAPI.AlertgroupGetAlertGroupsHandler = alertgroup_ops.GetAlertGroupsHandlerFunc(api.getAlertGroupsHandler)
 	openAPI.GeneralGetStatusHandler = general_ops.GetStatusHandlerFunc(api.getStatusHandler)
+	openAPI.ReceiverGetReceiverDiagnosticsHandler = receiver_ops.GetReceiverDiagnosticsHandlerFunc(api.getReceiverDiagnosticsHandler)
 	openAPI.ReceiverGetReceiversHandler = receiver_ops.GetReceiversHandlerFunc(api.getReceiversHandler)
 	openAPI.SilenceDeleteSilenceHandler = silence_ops.DeleteSilenceHandlerFunc(api.deleteSilenceHandler)
 	openAPI.SilenceGetSilenceHandler = silence_ops.GetSilenceHandlerFunc(api.getSilenceHandler)
@@ -250,6 +255,60 @@ func (api *API) getReceiversHandler(params receiver_ops.GetReceiversParams) midd
 	}
 
 	return receiver_ops.NewGetReceiversOK().WithPayload(receivers)
+}
+
+func (api *API) getReceiverDiagnosticsHandler(params receiver_ops.GetReceiverDiagnosticsParams) middleware.Responder {
+	api.mtx.RLock()
+	diagnostics := api.deliveryDiagnostics
+	api.mtx.RUnlock()
+
+	_, span := tracer.Start(params.HTTPRequest.Context(), "api.getReceiverDiagnosticsHandler")
+	defer span.End()
+
+	response := &open_api_models.ReceiverDiagnosticsResponse{
+		Items: []*open_api_models.ReceiverDeliveryDiagnostics{},
+	}
+	if diagnostics == nil || params.Limit == nil {
+		return receiver_ops.NewGetReceiverDiagnosticsOK().WithPayload(response)
+	}
+
+	cursor := ""
+	if params.Cursor != nil {
+		cursor = *params.Cursor
+	}
+
+	page, err := diagnostics.Query(params.HTTPRequest.Context(), cursor, int(*params.Limit))
+	if err != nil {
+		return receiver_ops.NewGetReceiverDiagnosticsBadRequest().WithPayload(err.Error())
+	}
+
+	for _, item := range page.Items {
+		receiverName := item.ReceiverName
+		successCount := int64(item.SuccessCount)
+		failureCount := int64(item.FailureCount)
+		diagnostic := &open_api_models.ReceiverDeliveryDiagnostics{
+			ReceiverName:     &receiverName,
+			SuccessCount:     &successCount,
+			FailureCount:     &failureCount,
+			LastErrorSummary: item.LastErrorSummary,
+		}
+		if !item.LastSuccessAt.IsZero() {
+			lastSuccessAt := strfmt.DateTime(item.LastSuccessAt)
+			diagnostic.LastSuccessAt = lastSuccessAt
+		}
+		if !item.LastFailureAt.IsZero() {
+			lastFailureAt := strfmt.DateTime(item.LastFailureAt)
+			diagnostic.LastFailureAt = lastFailureAt
+		}
+		if !item.LastErrorAt.IsZero() {
+			lastErrorAt := strfmt.DateTime(item.LastErrorAt)
+			diagnostic.LastErrorAt = lastErrorAt
+		}
+		response.Items = append(response.Items, diagnostic)
+	}
+	response.NextCursor = page.NextCursor
+
+	return receiver_ops.NewGetReceiverDiagnosticsOK().WithPayload(response)
 }
 
 func (api *API) getAlertsHandler(params alert_ops.GetAlertsParams) middleware.Responder {

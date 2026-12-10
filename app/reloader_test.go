@@ -16,6 +16,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -32,6 +33,7 @@ import (
 	"github.com/prometheus/alertmanager/alert"
 	"github.com/prometheus/alertmanager/api"
 	"github.com/prometheus/alertmanager/config"
+	"github.com/prometheus/alertmanager/deliverydiagnostics"
 	"github.com/prometheus/alertmanager/dispatch"
 	"github.com/prometheus/alertmanager/eventrecorder"
 	"github.com/prometheus/alertmanager/featurecontrol"
@@ -94,6 +96,7 @@ func newTestReloader(t *testing.T) *reloader {
 
 	extURL, err := url.Parse("http://localhost:9093")
 	require.NoError(t, err)
+	diagnostics := deliverydiagnostics.NewStore()
 
 	r = &reloader{
 		logger:                      logger,
@@ -103,7 +106,8 @@ func newTestReloader(t *testing.T) *reloader {
 		eventRecorder:               rec,
 		apih:                        apih,
 		tracingMgr:                  tracing.NewManager(logger),
-		pipelineBuilder:             notify.NewPipelineBuilder(reg, ff, rec),
+		pipelineBuilder:             notify.NewPipelineBuilder(reg, ff, rec, diagnostics),
+		deliveryDiagnostics:         diagnostics,
 		dispatcherMetrics:           dispatch.NewDispatcherMetrics(false, reg, ff),
 		metrics:                     m,
 		peer:                        nil,
@@ -142,6 +146,48 @@ func TestReloader_SwapsComponents(t *testing.T) {
 	require.NotNil(t, r.inhibitor.Load())
 	require.NotSame(t, dispatcher1, r.dispatcher.Load(), "dispatcher should be replaced on reload")
 	require.NotSame(t, inh1, r.inhibitor.Load(), "inhibitor should be replaced on reload")
+}
+
+func TestReloaderUpdatesDeliveryDiagnostics(t *testing.T) {
+	r := newTestReloader(t)
+	t.Cleanup(func() { _ = r.stop() })
+
+	first, err := config.Load(`
+route:
+  receiver: team-a
+receivers:
+- name: team-a
+  webhook_configs:
+  - url: https://example.test/hooks/secret-token
+- name: team-removed
+`)
+	require.NoError(t, err)
+	require.NoError(t, r.reload(first))
+
+	page, err := r.deliveryDiagnostics.Query(context.Background(), "", 10)
+	require.NoError(t, err)
+	require.Len(t, page.Items, 1)
+	require.Equal(t, "team-a", page.Items[0].ReceiverName)
+
+	r.deliveryDiagnostics.RecordFailure(context.Background(), "team-a", errors.New("failed https://example.test/hooks/secret-token"))
+	page, err = r.deliveryDiagnostics.Query(context.Background(), "", 10)
+	require.NoError(t, err)
+	require.Contains(t, page.Items[0].LastErrorSummary, "https://example.test")
+	require.NotContains(t, page.Items[0].LastErrorSummary, "secret-token")
+
+	second, err := config.Load(`
+route:
+  receiver: team-b
+receivers:
+- name: team-b
+`)
+	require.NoError(t, err)
+	require.NoError(t, r.reload(second))
+
+	page, err = r.deliveryDiagnostics.Query(context.Background(), "", 10)
+	require.NoError(t, err)
+	require.Len(t, page.Items, 1)
+	require.Equal(t, "team-b", page.Items[0].ReceiverName)
 }
 
 func TestReloader_ErrorLeavesPreviousStateIntact(t *testing.T) {

@@ -36,6 +36,7 @@ import (
 	"github.com/prometheus/alertmanager/api"
 	"github.com/prometheus/alertmanager/cluster"
 	"github.com/prometheus/alertmanager/config"
+	"github.com/prometheus/alertmanager/deliverydiagnostics"
 	"github.com/prometheus/alertmanager/dispatch"
 	"github.com/prometheus/alertmanager/eventrecorder"
 	"github.com/prometheus/alertmanager/httpserver"
@@ -384,6 +385,8 @@ func (a *App) setup() error {
 		clusterPeer = peer
 	}
 
+	deliveryDiagnostics := deliverydiagnostics.NewStore()
+
 	apih, err := api.New(api.Options{
 		Alerts:                     alerts,
 		Silences:                   silences,
@@ -403,6 +406,7 @@ func (a *App) setup() error {
 		Registry:                   reg,
 		RequestDuration:            m.requestDuration,
 		GroupFunc:                  groupFn,
+		DeliveryDiagnostics:        deliveryDiagnostics,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to create API: %w", err)
@@ -479,7 +483,8 @@ func (a *App) setup() error {
 		metrics:                     m,
 		notificationLog:             notificationLog,
 		peer:                        peer,
-		pipelineBuilder:             notify.NewPipelineBuilder(reg, ff, eventRec),
+		pipelineBuilder:             notify.NewPipelineBuilder(reg, ff, eventRec, deliveryDiagnostics),
+		deliveryDiagnostics:         deliveryDiagnostics,
 		retention:                   opts.Retention,
 		silencer:                    silencer,
 		startTime:                   startTime,
