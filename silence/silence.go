@@ -218,6 +218,11 @@ func (s *Silences) Set(ctx context.Context, sil *pb.Silence) error {
 	s.mtx.Lock()
 	defer s.mtx.Unlock()
 
+	// Stamp the write at its linearization point. Capturing time before
+	// waiting on the lock could make a later serialized operation appear
+	// older and lose the state merge.
+	now = s.nowUTC()
+
 	prev, ok := s.getSilence(sil.Id)
 	if sil.Id != "" && !ok {
 		return ErrNotFound

@@ -34,6 +34,7 @@ import (
 	"github.com/prometheus/common/version"
 
 	"github.com/prometheus/alertmanager/api"
+	"github.com/prometheus/alertmanager/auth"
 	"github.com/prometheus/alertmanager/cluster"
 	"github.com/prometheus/alertmanager/config"
 	"github.com/prometheus/alertmanager/dispatch"
@@ -384,6 +385,17 @@ func (a *App) setup() error {
 		clusterPeer = peer
 	}
 
+	var managementAuthenticator *auth.Authenticator
+	if opts.APIAuthenticator != nil {
+		managementAuthenticator = opts.APIAuthenticator
+	} else if opts.AuthConfigFile != "" {
+		managementAuthenticator, err = auth.LoadConfigFile(opts.AuthConfigFile)
+		if err != nil {
+			return fmt.Errorf("failed to load management API auth config: %w", err)
+		}
+		logger.Info("Management API authentication and role authorization enabled", "auth_config_file", opts.AuthConfigFile)
+	}
+
 	apih, err := api.New(api.Options{
 		Alerts:                     alerts,
 		Silences:                   silences,
@@ -399,6 +411,7 @@ func (a *App) setup() error {
 		ConnectSendMaxBytes:        opts.ConnectSendMaxBytes,
 		ConnectMaxRequestBodyBytes: opts.ConnectMaxRequestBodyBytes,
 		CORSHandler:                opts.CORSHandler,
+		Auth:                       managementAuthenticator,
 		Logger:                     logger.With("component", "api"),
 		Registry:                   reg,
 		RequestDuration:            m.requestDuration,

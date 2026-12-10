@@ -116,6 +116,13 @@ basic_auth_users:
   [ <string>: <secret> ... ]
 ```
 
+The `basic_auth_users` block authenticates access to the whole web server and
+does not provide roles. For role-based protection of the Alertmanager
+management API—administrators can modify silences and reload configuration
+while ordinary users are read-only—use the separate
+[Management API authentication and authorization](authentication.md) file with
+`--auth.config.file`.
+
 ## Gossip Traffic
 
 To specify whether to use mutual TLS for gossip, use the `--cluster.tls-config` flag.

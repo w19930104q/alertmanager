@@ -36,6 +36,7 @@ import (
 
 	apiconnect "github.com/prometheus/alertmanager/api/connect"
 	apiv2 "github.com/prometheus/alertmanager/api/v2"
+	"github.com/prometheus/alertmanager/auth"
 	"github.com/prometheus/alertmanager/cluster"
 	"github.com/prometheus/alertmanager/config"
 	"github.com/prometheus/alertmanager/dispatch"
@@ -50,6 +51,8 @@ type API struct {
 	connect           *apiconnect.API
 	deprecationRouter *V1DeprecationRouter
 	corsHandler       func(http.Handler) http.Handler
+	auth              *auth.Authenticator
+	logger            *slog.Logger
 
 	requestDuration          *prometheus.HistogramVec
 	requestsInFlight         prometheus.Gauge
@@ -103,6 +106,10 @@ type Options struct {
 	// CORSHandler is created by NewCORSHandler. If nil, no CORS headers are
 	// sent.
 	CORSHandler func(http.Handler) http.Handler
+	// Auth authenticates management requests and enforces the admin-only
+	// write policy. A nil authenticator disables the gate for embedders and
+	// existing deployments.
+	Auth *auth.Authenticator
 	// Logger is used for logging, if nil, no logging will happen.
 	Logger *slog.Logger
 	// Registry is used to register Prometheus metrics. If nil, no metrics
@@ -228,6 +235,8 @@ func New(opts Options) (*API, error) {
 		v2:                       v2,
 		connect:                  connect,
 		corsHandler:              opts.CORSHandler,
+		auth:                     opts.Auth,
+		logger:                   effective.logger,
 		requestDuration:          opts.RequestDuration,
 		requestsInFlight:         requestsInFlight,
 		concurrencyLimitExceeded: concurrencyLimitExceeded,
@@ -256,7 +265,7 @@ func (api *API) Register(r *route.Router, routePrefix string) *http.ServeMux {
 	// Native gRPC is served at the server root, so match against the raw
 	// request path (no mount prefix).
 	grpcHandler := api.instrumentConnectHandler("", procedures, connectHandler)
-	webHandler := api.limitHandler(r)
+	webHandler := api.authMiddleware(api.limitHandler(r))
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isGRPCRequest(r) {
 			grpcHandler.ServeHTTP(w, r)
@@ -275,7 +284,7 @@ func (api *API) Register(r *route.Router, routePrefix string) *http.ServeMux {
 	// version-neutral Connect /api/ catch-all below does not shadow them.
 	mux.Handle(apiPrefix+"/api/v1/", api.limitHandler(r))
 
-	v2Handler := api.v2.Handler
+	v2Handler := api.authMiddleware(api.v2.Handler)
 	var connectWebHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isGRPCRequest(r) {
 			http.NotFound(w, r)
@@ -316,6 +325,13 @@ func (api *API) Register(r *route.Router, routePrefix string) *http.ServeMux {
 	)
 
 	return mux
+}
+
+func (api *API) authMiddleware(next http.Handler) http.Handler {
+	if api.auth == nil {
+		return next
+	}
+	return auth.NewGate(api.auth, api.logger).Middleware(next)
 }
 
 // NewCORSHandler allows origins matching the fully anchored regex origin.

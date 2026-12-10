@@ -23,6 +23,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/exporter-toolkit/web"
 
+	"github.com/prometheus/alertmanager/auth"
 	"github.com/prometheus/alertmanager/cluster"
 	"github.com/prometheus/alertmanager/featurecontrol"
 )
@@ -79,6 +80,12 @@ type Options struct {
 	ConnectReadMaxBytes        int
 	ConnectSendMaxBytes        int
 	ConnectMaxRequestBodyBytes int64
+	// AuthConfigFile is the optional YAML file defining management API users,
+	// tokens, and roles. When set, write operations require an admin credential.
+	AuthConfigFile string
+	// APIAuthenticator injects an already-built authenticator, primarily for
+	// embedded tests. It takes precedence over AuthConfigFile.
+	APIAuthenticator *auth.Authenticator
 
 	// Cluster.
 	ClusterBindAddr        string

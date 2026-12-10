@@ -1,0 +1,31 @@
+# Example management API authentication and role configuration.
+#
+# Start Alertmanager with:
+#   alertmanager --auth.config.file=/etc/alertmanager/auth.yml
+#
+# The file contains credentials for the management HTTP API. It is separate
+# from --web.config.file, which configures TLS and the optional global
+# exporter-toolkit basic authentication.
+#
+# Use file permissions that allow only the Alertmanager process user to read
+# this file and referenced secret files. Prefer password_file/token_file or
+# SHA-256 digests over inline secrets.
+
+users:
+  - username: alertmanager-admin
+    # admin can read the API, create/update/expire silences, and reload
+    # Alertmanager configuration through POST /-/reload.
+    role: admin
+    password_file: /etc/alertmanager/admin-password
+
+  - username: alertmanager-viewer
+    # user and viewer are aliases for the same read-only role.
+    role: viewer
+    # Generate a digest with:
+    #   printf '%s' 'replace-with-a-long-random-password' | sha256sum
+    password_sha256: "84adf4d8c75b070c398f62fc816f21358796d5528011a557c460e0a96d0182eb"
+
+tokens:
+  - name: automation-admin
+    role: admin
+    token_file: /etc/alertmanager/automation-token

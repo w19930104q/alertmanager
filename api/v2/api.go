@@ -45,6 +45,7 @@ import (
 	general_ops "github.com/prometheus/alertmanager/api/v2/restapi/operations/general"
 	receiver_ops "github.com/prometheus/alertmanager/api/v2/restapi/operations/receiver"
 	silence_ops "github.com/prometheus/alertmanager/api/v2/restapi/operations/silence"
+	"github.com/prometheus/alertmanager/auth"
 	"github.com/prometheus/alertmanager/cluster"
 	"github.com/prometheus/alertmanager/config"
 	"github.com/prometheus/alertmanager/dispatch"
@@ -154,7 +155,11 @@ func setResponseHeaders(h http.Handler) http.Handler {
 }
 
 func (api *API) requestLogger(req *http.Request) *slog.Logger {
-	return api.logger.With("path", req.URL.Path, "method", req.Method)
+	logger := api.logger.With("path", req.URL.Path, "method", req.Method)
+	if principal, ok := auth.PrincipalFromContext(req.Context()); ok {
+		logger = logger.With("actor", principal.Name, "role", principal.Role)
+	}
+	return logger
 }
 
 // Update sets the API struct members that may change between reloads of alertmanager.
@@ -856,6 +861,11 @@ func (api *API) postSilencesHandler(params silence_ops.PostSilencesParams) middl
 		return silence_ops.NewPostSilencesBadRequest().WithPayload(
 			fmt.Sprintf("failed to convert API silence to internal silence: %v", err.Error()),
 		)
+	}
+	if principal, ok := auth.PrincipalFromContext(ctx); ok && sil.Id == "" {
+		// Authenticated requests establish the author server-side so a
+		// client cannot impersonate another user when creating a silence.
+		sil.CreatedBy = principal.Name
 	}
 
 	if sil.StartsAt.AsTime().After(sil.EndsAt.AsTime()) || sil.StartsAt.AsTime().Equal(sil.EndsAt.AsTime()) {
