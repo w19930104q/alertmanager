@@ -14,6 +14,7 @@ package notify
 
 import (
 	"context"
+	"maps"
 	"time"
 
 	"github.com/prometheus/common/model"
@@ -45,6 +46,7 @@ const (
 	keyGroupMatchers
 	keyRouteLabels
 	keyMutedAlertDetails
+	keyMuteReasons
 )
 
 // WithReceiverName populates a context with a receiver name.
@@ -200,6 +202,26 @@ func withMutedAlertDetails(ctx context.Context, alerts []*alert.Alert) context.C
 func mutedAlertDetails(ctx context.Context) ([]*alert.Alert, bool) {
 	v, ok := ctx.Value(keyMutedAlertDetails).([]*alert.Alert)
 	return v, ok
+}
+
+// MutedAlertDetails extracts the alerts removed by mute stages in this pipeline.
+func MutedAlertDetails(ctx context.Context) ([]*alert.Alert, bool) {
+	return mutedAlertDetails(ctx)
+}
+
+// WithMuteReason records why an alert fingerprint was muted by a pipeline stage.
+func WithMuteReason(ctx context.Context, fingerprint model.Fingerprint, reason string) context.Context {
+	existing, _ := MuteReasons(ctx)
+	reasons := make(map[model.Fingerprint]string, len(existing)+1)
+	maps.Copy(reasons, existing)
+	reasons[fingerprint] = reason
+	return context.WithValue(ctx, keyMuteReasons, reasons)
+}
+
+// MuteReasons extracts the mute reasons recorded by pipeline stages.
+func MuteReasons(ctx context.Context) (map[model.Fingerprint]string, bool) {
+	reasons, ok := ctx.Value(keyMuteReasons).(map[model.Fingerprint]string)
+	return reasons, ok
 }
 
 // WithAggrGroupID populates a context with an aggregation group UUID.

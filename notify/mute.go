@@ -101,6 +101,10 @@ func (n *MuteStage) Exec(ctx context.Context, logger *slog.Logger, alerts ...*al
 		case *inhibit.Inhibitor:
 			reason = SuppressedReasonInhibition
 		default:
+			reason = "muted"
+		}
+		for _, mutedAlert := range muted {
+			ctx = WithMuteReason(ctx, mutedAlert.Fingerprint(), reason)
 		}
 		tracing.SetMuted(span, len(muted), len(filtered), reason)
 		n.metrics.numNotificationSuppressedTotal.WithLabelValues(reason).Add(float64(len(muted)))
@@ -220,7 +224,11 @@ func (tms TimeMuteStage) Exec(ctx context.Context, l *slog.Logger, alerts ...*al
 		tms.metrics.numNotificationSuppressedTotal.WithLabelValues(SuppressedReasonMuteTimeInterval).Add(float64(len(alerts)))
 		l.Debug("Notifications not sent, route is within mute time", "alerts", len(alerts))
 		tracing.EventTimeMuted(span)
-		return recordMuted(ctx, alerts), nil, nil
+		ctx = recordMuted(ctx, alerts)
+		for _, mutedAlert := range alerts {
+			ctx = WithMuteReason(ctx, mutedAlert.Fingerprint(), SuppressedReasonMuteTimeInterval)
+		}
+		return ctx, nil, nil
 	}
 
 	return ctx, alerts, nil
@@ -269,7 +277,11 @@ func (tas TimeActiveStage) Exec(ctx context.Context, l *slog.Logger, alerts ...*
 		tracing.EventTimeNotActive(span)
 		tas.metrics.numNotificationSuppressedTotal.WithLabelValues(SuppressedReasonActiveTimeInterval).Add(float64(len(alerts)))
 		l.Debug("Notifications not sent, route is not within active time", "alerts", len(alerts))
-		return recordMuted(ctx, alerts), nil, nil
+		ctx = recordMuted(ctx, alerts)
+		for _, mutedAlert := range alerts {
+			ctx = WithMuteReason(ctx, mutedAlert.Fingerprint(), SuppressedReasonActiveTimeInterval)
+		}
+		return ctx, nil, nil
 	}
 
 	return ctx, alerts, nil

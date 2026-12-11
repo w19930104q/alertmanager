@@ -71,6 +71,13 @@ func configureAPI(api *operations.AlertmanagerAPI) http.Handler {
 			return middleware.NotImplemented("operation alertgroup.GetAlertGroups has not yet been implemented")
 		})
 	}
+	if api.AlertGetAlertHistoryHandler == nil {
+		api.AlertGetAlertHistoryHandler = alert.GetAlertHistoryHandlerFunc(func(params alert.GetAlertHistoryParams) middleware.Responder {
+			_ = params
+
+			return middleware.NotImplemented("operation alert.GetAlertHistory has not yet been implemented")
+		})
+	}
 	if api.AlertGetAlertsHandler == nil {
 		api.AlertGetAlertsHandler = alert.GetAlertsHandlerFunc(func(params alert.GetAlertsParams) middleware.Responder {
 			_ = params

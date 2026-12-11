@@ -41,6 +41,7 @@ const (
 	DefaultMaintenanceInterval         = 15 * time.Minute
 	DefaultAlertGCInterval             = 30 * time.Minute
 	DefaultDispatchMaintenanceInterval = 30 * time.Second
+	DefaultAlertHistoryRetention       = 30 * 24 * time.Hour
 )
 
 // Options carries the resolved configuration for a single Alertmanager
@@ -56,6 +57,7 @@ type Options struct {
 	DataDir                     string
 	Retention                   time.Duration
 	MaintenanceInterval         time.Duration
+	AlertHistoryRetention       time.Duration
 	MaxSilences                 int
 	MaxSilenceSizeBytes         int
 	SilenceLogging              bool
@@ -156,6 +158,7 @@ func DefaultOptions() Options {
 		DataDir:                     DefaultDataDir,
 		Retention:                   DefaultRetention,
 		MaintenanceInterval:         DefaultMaintenanceInterval,
+		AlertHistoryRetention:       DefaultAlertHistoryRetention,
 		AlertGCInterval:             DefaultAlertGCInterval,
 		DispatchMaintenanceInterval: DefaultDispatchMaintenanceInterval,
 
@@ -214,6 +217,7 @@ func (o *Options) validate() error {
 	}{
 		{"Retention", o.Retention},
 		{"MaintenanceInterval", o.MaintenanceInterval},
+		{"AlertHistoryRetention", o.AlertHistoryRetention},
 		{"AlertGCInterval", o.AlertGCInterval},
 		{"DispatchMaintenanceInterval", o.DispatchMaintenanceInterval},
 	} {

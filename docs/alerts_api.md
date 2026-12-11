@@ -74,3 +74,47 @@ expected to re-send resolved alerts to the Alertmanager for up to 5 minutes
 after the alert has resolved. As the Alertmanager is stateless, this ensures
 that a resolved notification is sent even if the Alertmanager crashes or is
 restarted.
+
+## Alert history
+
+Alertmanager records a queryable history of alert occurrences, state
+transitions, and notification delivery attempts. The history is stored in
+`<storage.path>/alert_history/` as daily JSONL segments and retained for the
+duration configured with `--alert-history.retention`. The default retention is
+`720h` (30 days).
+
+Query the history with:
+
+```http
+GET /api/v2/alert-history?filter=alertname%3D%22HighLatency%22&start=2026-12-11T00:00:00Z&end=2026-12-12T00:00:00Z&limit=10000
+```
+
+The `filter` parameter uses the same matcher syntax as `GET /api/v2/alerts` and
+may be repeated. `start` and `end` are RFC 3339 timestamps and filter by the
+event time. `limit` defaults to `10000`, has a maximum of `100000`, and
+`offset` supports pagination.
+
+Each record has one of these types:
+
+- `triggered`: the first record for an alert fingerprint and `startsAt`
+  occurrence.
+- `state_changed`: a deduplicated transition between `unprocessed`, `active`,
+  `suppressed`, and `resolved`, including silence or inhibition IDs.
+- `resolved`: processing of an alert's resolved end time.
+- `notification_attempt`: one attempt to send a batch to a receiver
+  integration, including the receiver, integration, attempt number, success
+  state, error, and duration.
+- `notification_suppressed`: a route mute or time interval prevented delivery.
+
+For example, to find every history record for one alert name:
+
+```bash
+curl -s 'http://localhost:9093/api/v2/alert-history?filter=alertname%3D%22HighLatency%22' | jq
+```
+
+History recording is asynchronous from alert ingestion and notification
+delivery. The in-memory index accepts records with a short lock, while disk
+writes are performed by a background writer. If the disk write queue is full,
+records remain queryable in memory until the next restart but the dropped
+persistence event is exposed through
+`alertmanager_alert_history_dropped_total`.

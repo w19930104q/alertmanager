@@ -33,6 +33,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/prometheus/alertmanager/cluster"
+	"github.com/prometheus/alertmanager/history"
 )
 
 const (
@@ -82,6 +83,7 @@ type sharedRecorder struct {
 	logger   *slog.Logger
 	metrics  *metrics
 	peer     atomic.Pointer[cluster.Peer]
+	history  *history.Store
 
 	// Async write queue.  nil for NopRecorder, non-nil for active.
 	events    chan writeRequest

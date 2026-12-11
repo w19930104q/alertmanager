@@ -271,6 +271,59 @@ paths:
           $ref: '#/responses/BadRequest'
         '500':
           $ref: '#/responses/InternalServerError'
+  /alert-history:
+    get:
+      tags:
+        - alert
+      operationId: getAlertHistory
+      description: Get retained alert lifecycle state changes and notification delivery records.
+      parameters:
+        - name: filter
+          in: query
+          description: A matcher expression to filter history records by alert labels. For example `alertname="MyAlert"`. It can be repeated to apply multiple matchers.
+          required: false
+          type: array
+          collectionFormat: multi
+          items:
+            type: string
+        - name: start
+          in: query
+          description: Include records at or after this RFC 3339 timestamp.
+          required: false
+          type: string
+          format: date-time
+        - name: end
+          in: query
+          description: Include records at or before this RFC 3339 timestamp.
+          required: false
+          type: string
+          format: date-time
+        - name: limit
+          in: query
+          description: Maximum number of records to return. Defaults to 10000.
+          required: false
+          type: integer
+          format: int64
+          default: 10000
+          minimum: 1
+          maximum: 100000
+        - name: offset
+          in: query
+          description: Number of matching records to skip for pagination.
+          required: false
+          type: integer
+          format: int64
+          default: 0
+          minimum: 0
+      responses:
+        '200':
+          description: Alert history response
+          schema:
+            '$ref': '#/definitions/alertHistoryResponse'
+        '400':
+          $ref: '#/responses/BadRequest'
+        '500':
+          $ref: '#/responses/InternalServerError'
 
 responses:
   BadRequest:
@@ -572,6 +625,122 @@ definitions:
     type: object
     additionalProperties:
       type: string
+  alertHistoryResponse:
+    type: object
+    properties:
+      total:
+        type: integer
+        format: int64
+      limit:
+        type: integer
+        format: int64
+      offset:
+        type: integer
+        format: int64
+      records:
+        type: array
+        items:
+          $ref: '#/definitions/alertHistoryRecord'
+    required:
+      - total
+      - limit
+      - offset
+      - records
+  alertHistoryRecord:
+    type: object
+    properties:
+      id:
+        type: integer
+        format: uint64
+      time:
+        type: string
+        format: date-time
+      recordedAt:
+        type: string
+        format: date-time
+      type:
+        type: string
+        enum: ['triggered', 'state_changed', 'resolved', 'notification_attempt', 'notification_suppressed']
+      alert:
+        $ref: '#/definitions/alertHistoryAlert'
+      previousState:
+        type: string
+        enum: ['unprocessed', 'active', 'suppressed', 'resolved']
+      state:
+        type: string
+        enum: ['unprocessed', 'active', 'suppressed', 'resolved']
+      suppressedBy:
+        type: array
+        items:
+          type: string
+      suppressReason:
+        type: string
+      receiver:
+        type: string
+      groupKey:
+        type: string
+      delivery:
+        $ref: '#/definitions/alertHistoryDelivery'
+      alerts:
+        type: array
+        items:
+          $ref: '#/definitions/alertHistoryAlert'
+    required:
+      - id
+      - time
+      - recordedAt
+      - type
+  alertHistoryAlert:
+    type: object
+    properties:
+      fingerprint:
+        type: string
+      labels:
+        $ref: '#/definitions/labelSet'
+      annotations:
+        $ref: '#/definitions/labelSet'
+      startsAt:
+        type: string
+        format: date-time
+      endsAt:
+        type: string
+        format: date-time
+      generatorUrl:
+        type: string
+    required:
+      - fingerprint
+      - labels
+      - startsAt
+  alertHistoryDelivery:
+    type: object
+    properties:
+      receiver:
+        type: string
+      integration:
+        type: string
+      integrationIndex:
+        type: integer
+        format: int64
+      attempt:
+        type: integer
+        format: int64
+      success:
+        type: boolean
+      error:
+        type: string
+      durationMs:
+        type: integer
+        format: int64
+      reason:
+        type: string
+      groupKey:
+        type: string
+    required:
+      - receiver
+      - integration
+      - attempt
+      - success
+      - durationMs
 
 
 tags:

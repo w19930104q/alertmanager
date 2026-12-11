@@ -38,6 +38,7 @@ import (
 	"github.com/prometheus/alertmanager/config"
 	"github.com/prometheus/alertmanager/dispatch"
 	"github.com/prometheus/alertmanager/eventrecorder"
+	"github.com/prometheus/alertmanager/history"
 	"github.com/prometheus/alertmanager/httpserver"
 	"github.com/prometheus/alertmanager/nflog"
 	"github.com/prometheus/alertmanager/notify"
@@ -261,9 +262,23 @@ func (a *App) setup() error {
 	}
 
 	hostname, _ := os.Hostname()
-	var eventRec eventrecorder.Recorder
+	alertHistory, err := history.New(history.Options{
+		DataDir:             filepath.Join(opts.DataDir, "alert_history"),
+		Retention:           opts.AlertHistoryRetention,
+		MaintenanceInterval: opts.MaintenanceInterval,
+		Logger:              logger,
+		Registerer:          reg,
+	})
+	if err != nil {
+		return fmt.Errorf("error creating alert history store: %w", err)
+	}
+	a.onStop("alert history", alertHistory.Close)
+
+	eventRec := eventrecorder.NopRecorder()
+	eventRec.SetHistoryStore(alertHistory)
 	if ff.EnableEventRecorder() {
 		eventRec = eventrecorder.NewRecorderFromConfig(initialConf.EventRecorder, hostname, logger.With("component", "eventrecorder"), reg)
+		eventRec.SetHistoryStore(alertHistory)
 	}
 	a.onStop("event recorder", eventRec.Close)
 
@@ -403,6 +418,7 @@ func (a *App) setup() error {
 		Registry:                   reg,
 		RequestDuration:            m.requestDuration,
 		GroupFunc:                  groupFn,
+		History:                    alertHistory,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to create API: %w", err)

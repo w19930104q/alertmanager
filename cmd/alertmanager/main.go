@@ -54,6 +54,7 @@ func run() int {
 		dataDir                     = kingpin.Flag("storage.path", "Base path for data storage.").Default("data/").String()
 		retention                   = kingpin.Flag("data.retention", "How long to keep data for.").Default("120h").Duration()
 		maintenanceInterval         = kingpin.Flag("data.maintenance-interval", "Interval between garbage collection and snapshotting to disk of the silences and the notification logs.").Default("15m").Duration()
+		alertHistoryRetention       = kingpin.Flag("alert-history.retention", "How long to retain queryable alert lifecycle and notification history.").Default("720h").Duration()
 		maxSilences                 = kingpin.Flag("silences.max-silences", "Maximum number of silences, including expired silences. If negative or zero, no limit is set.").Default("0").Int()
 		maxSilenceSizeBytes         = kingpin.Flag("silences.max-silence-size-bytes", "Maximum silence size in bytes. If negative or zero, no limit is set.").Default("0").Int()
 		silenceLogging              = kingpin.Flag("log.silences", "Enable logging silences. If it is enabled, the status change of silence will be logged").Bool()
@@ -184,6 +185,7 @@ func run() int {
 		DataDir:                     *dataDir,
 		Retention:                   *retention,
 		MaintenanceInterval:         *maintenanceInterval,
+		AlertHistoryRetention:       *alertHistoryRetention,
 		MaxSilences:                 *maxSilences,
 		MaxSilenceSizeBytes:         *maxSilenceSizeBytes,
 		SilenceLogging:              *silenceLogging,

@@ -662,7 +662,7 @@ func (d *Dispatcher) runAG(ag *aggrGroup) {
 		return // already running
 	}
 	go ag.run(func(ctx context.Context, alerts ...*alert.Alert) bool {
-		_, _, err := d.stage.Exec(ctx, d.logger, alerts...)
+		pipelineCtx, _, err := d.stage.Exec(ctx, d.logger, alerts...)
 		if err != nil {
 			logger := d.logger.With("aggrGroup", ag.GroupKey(), "num_alerts", len(alerts), "receiver", ag.opts.Receiver, "err", err)
 			if errors.Is(ctx.Err(), context.Canceled) {
@@ -674,6 +674,7 @@ func (d *Dispatcher) runAG(ag *aggrGroup) {
 				logger.Error("Notify for alerts failed")
 			}
 		}
+		notify.RecordPipelineHistory(pipelineCtx, d.recorder, alerts...)
 		return err == nil
 	})
 }
@@ -1111,6 +1112,7 @@ func (ag *aggrGroup) recordResolvedEvents(resolved alert.AlertSlice) {
 		ag.recorder.RecordEvent(ag.ctx, func() eventrecorder.EventData {
 			return notify.NewAlertResolvedEvent(ag.alertGroupInfo(), a)
 		})
+		ag.recorder.RecordAlertResolved(a)
 	}
 }
 

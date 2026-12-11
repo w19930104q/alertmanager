@@ -72,6 +72,7 @@ func TestOptions_Validate(t *testing.T) {
 		{name: "missing data dir", mutate: func(o *Options) { o.DataDir = "" }},
 		{name: "zero retention", mutate: func(o *Options) { o.Retention = 0 }},
 		{name: "zero maintenance interval", mutate: func(o *Options) { o.MaintenanceInterval = 0 }},
+		{name: "zero alert history retention", mutate: func(o *Options) { o.AlertHistoryRetention = 0 }},
 		{name: "zero alert gc interval", mutate: func(o *Options) { o.AlertGCInterval = 0 }},
 		{name: "zero dispatch maintenance interval", mutate: func(o *Options) { o.DispatchMaintenanceInterval = 0 }},
 		{name: "negative retention", mutate: func(o *Options) { o.Retention = -time.Second }},

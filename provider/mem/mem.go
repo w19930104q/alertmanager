@@ -355,6 +355,7 @@ func (a *Alerts) Put(ctx context.Context, alerts ...*alert.Alert) error {
 			a.recorder.RecordEvent(ctx, func() eventrecorder.EventData {
 				return eventrecorder.NewAlertCreatedEvent(alrt)
 			})
+			a.recorder.RecordAlertTriggered(alrt)
 		}
 
 		msg := &provider.Alert{Data: alrt}

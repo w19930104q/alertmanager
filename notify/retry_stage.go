@@ -24,6 +24,7 @@ import (
 
 	"github.com/prometheus/alertmanager/alert"
 	"github.com/prometheus/alertmanager/eventrecorder"
+	"github.com/prometheus/alertmanager/history"
 )
 
 // RetryStage notifies via passed integration with exponential backoff until it
@@ -155,6 +156,23 @@ func (r RetryStage) exec(ctx context.Context, l *slog.Logger, alerts ...*alert.A
 			tick.Reset(max(b.NextBackOff(), verdict.Delay()))
 			r.metrics.notificationLatencySeconds.WithLabelValues(r.labelValues...).Observe(dur.Seconds())
 			r.metrics.numNotificationRequestsTotal.WithLabelValues(r.labelValues...).Inc()
+			attemptErr := verdict.Err()
+			deliveryError := ""
+			if attemptErr != nil {
+				deliveryError = attemptErr.Error()
+			}
+			groupKey, _ := GroupKey(ctx)
+			r.recorder.RecordDeliveryAttempt(sent, now.Add(dur), history.Delivery{
+				Receiver:         r.groupName,
+				Integration:      r.integration.Name(),
+				IntegrationIndex: r.integration.Index(),
+				Attempt:          i,
+				Success:          attemptErr == nil,
+				Error:            deliveryError,
+				DurationMS:       dur.Milliseconds(),
+				Reason:           verdict.Reason().String(),
+				GroupKey:         groupKey,
+			})
 			if err := verdict.Err(); err != nil {
 				r.metrics.numNotificationRequestsFailedTotal.WithLabelValues(r.labelValues...).Inc()
 				if !verdict.ShouldRetry() {

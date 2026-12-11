@@ -50,6 +50,73 @@ func init() {
   },
   "basePath": "/api/v2/",
   "paths": {
+    "/alert-history": {
+      "get": {
+        "description": "Get retained alert lifecycle state changes and notification delivery records.",
+        "tags": [
+          "alert"
+        ],
+        "operationId": "getAlertHistory",
+        "parameters": [
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "collectionFormat": "multi",
+            "description": "A matcher expression to filter history records by alert labels. For example ` + "`" + `alertname=\"MyAlert\"` + "`" + `. It can be repeated to apply multiple matchers.",
+            "name": "filter",
+            "in": "query"
+          },
+          {
+            "type": "string",
+            "format": "date-time",
+            "description": "Include records at or after this RFC 3339 timestamp.",
+            "name": "start",
+            "in": "query"
+          },
+          {
+            "type": "string",
+            "format": "date-time",
+            "description": "Include records at or before this RFC 3339 timestamp.",
+            "name": "end",
+            "in": "query"
+          },
+          {
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int64",
+            "default": 10000,
+            "description": "Maximum number of records to return. Defaults to 10000.",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "default": 0,
+            "description": "Number of matching records to skip for pagination.",
+            "name": "offset",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alert history response",
+            "schema": {
+              "$ref": "#/definitions/alertHistoryResponse"
+            }
+          },
+          "400": {
+            "$ref": "#/responses/BadRequest"
+          },
+          "500": {
+            "$ref": "#/responses/InternalServerError"
+          }
+        }
+      }
+    },
     "/alerts": {
       "get": {
         "description": "Get a list of alerts",
@@ -472,6 +539,185 @@ func init() {
       "type": "array",
       "items": {
         "$ref": "#/definitions/alertGroup"
+      }
+    },
+    "alertHistoryAlert": {
+      "type": "object",
+      "required": [
+        "fingerprint",
+        "labels",
+        "startsAt"
+      ],
+      "properties": {
+        "annotations": {
+          "$ref": "#/definitions/labelSet"
+        },
+        "endsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "fingerprint": {
+          "type": "string"
+        },
+        "generatorUrl": {
+          "type": "string"
+        },
+        "labels": {
+          "$ref": "#/definitions/labelSet"
+        },
+        "startsAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "alertHistoryDelivery": {
+      "type": "object",
+      "required": [
+        "receiver",
+        "integration",
+        "attempt",
+        "success",
+        "durationMs"
+      ],
+      "properties": {
+        "attempt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "durationMs": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "error": {
+          "type": "string"
+        },
+        "groupKey": {
+          "type": "string"
+        },
+        "integration": {
+          "type": "string"
+        },
+        "integrationIndex": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "receiver": {
+          "type": "string"
+        },
+        "success": {
+          "type": "boolean"
+        }
+      }
+    },
+    "alertHistoryRecord": {
+      "type": "object",
+      "required": [
+        "id",
+        "time",
+        "recordedAt",
+        "type"
+      ],
+      "properties": {
+        "alert": {
+          "$ref": "#/definitions/alertHistoryAlert"
+        },
+        "alerts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/alertHistoryAlert"
+          }
+        },
+        "delivery": {
+          "$ref": "#/definitions/alertHistoryDelivery"
+        },
+        "groupKey": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer",
+          "format": "uint64"
+        },
+        "previousState": {
+          "type": "string",
+          "enum": [
+            "unprocessed",
+            "active",
+            "suppressed",
+            "resolved"
+          ]
+        },
+        "receiver": {
+          "type": "string"
+        },
+        "recordedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "unprocessed",
+            "active",
+            "suppressed",
+            "resolved"
+          ]
+        },
+        "suppressReason": {
+          "type": "string"
+        },
+        "suppressedBy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "time": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "triggered",
+            "state_changed",
+            "resolved",
+            "notification_attempt",
+            "notification_suppressed"
+          ]
+        }
+      }
+    },
+    "alertHistoryResponse": {
+      "type": "object",
+      "required": [
+        "total",
+        "limit",
+        "offset",
+        "records"
+      ],
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "offset": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/alertHistoryRecord"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "format": "int64"
+        }
       }
     },
     "alertStatus": {
@@ -923,6 +1169,80 @@ func init() {
   },
   "basePath": "/api/v2/",
   "paths": {
+    "/alert-history": {
+      "get": {
+        "description": "Get retained alert lifecycle state changes and notification delivery records.",
+        "tags": [
+          "alert"
+        ],
+        "operationId": "getAlertHistory",
+        "parameters": [
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "collectionFormat": "multi",
+            "description": "A matcher expression to filter history records by alert labels. For example ` + "`" + `alertname=\"MyAlert\"` + "`" + `. It can be repeated to apply multiple matchers.",
+            "name": "filter",
+            "in": "query"
+          },
+          {
+            "type": "string",
+            "format": "date-time",
+            "description": "Include records at or after this RFC 3339 timestamp.",
+            "name": "start",
+            "in": "query"
+          },
+          {
+            "type": "string",
+            "format": "date-time",
+            "description": "Include records at or before this RFC 3339 timestamp.",
+            "name": "end",
+            "in": "query"
+          },
+          {
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int64",
+            "default": 10000,
+            "description": "Maximum number of records to return. Defaults to 10000.",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "minimum": 0,
+            "type": "integer",
+            "format": "int64",
+            "default": 0,
+            "description": "Number of matching records to skip for pagination.",
+            "name": "offset",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alert history response",
+            "schema": {
+              "$ref": "#/definitions/alertHistoryResponse"
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "/alerts": {
       "get": {
         "description": "Get a list of alerts",
@@ -1402,6 +1722,185 @@ func init() {
       "type": "array",
       "items": {
         "$ref": "#/definitions/alertGroup"
+      }
+    },
+    "alertHistoryAlert": {
+      "type": "object",
+      "required": [
+        "fingerprint",
+        "labels",
+        "startsAt"
+      ],
+      "properties": {
+        "annotations": {
+          "$ref": "#/definitions/labelSet"
+        },
+        "endsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "fingerprint": {
+          "type": "string"
+        },
+        "generatorUrl": {
+          "type": "string"
+        },
+        "labels": {
+          "$ref": "#/definitions/labelSet"
+        },
+        "startsAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "alertHistoryDelivery": {
+      "type": "object",
+      "required": [
+        "receiver",
+        "integration",
+        "attempt",
+        "success",
+        "durationMs"
+      ],
+      "properties": {
+        "attempt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "durationMs": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "error": {
+          "type": "string"
+        },
+        "groupKey": {
+          "type": "string"
+        },
+        "integration": {
+          "type": "string"
+        },
+        "integrationIndex": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "receiver": {
+          "type": "string"
+        },
+        "success": {
+          "type": "boolean"
+        }
+      }
+    },
+    "alertHistoryRecord": {
+      "type": "object",
+      "required": [
+        "id",
+        "time",
+        "recordedAt",
+        "type"
+      ],
+      "properties": {
+        "alert": {
+          "$ref": "#/definitions/alertHistoryAlert"
+        },
+        "alerts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/alertHistoryAlert"
+          }
+        },
+        "delivery": {
+          "$ref": "#/definitions/alertHistoryDelivery"
+        },
+        "groupKey": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer",
+          "format": "uint64"
+        },
+        "previousState": {
+          "type": "string",
+          "enum": [
+            "unprocessed",
+            "active",
+            "suppressed",
+            "resolved"
+          ]
+        },
+        "receiver": {
+          "type": "string"
+        },
+        "recordedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "unprocessed",
+            "active",
+            "suppressed",
+            "resolved"
+          ]
+        },
+        "suppressReason": {
+          "type": "string"
+        },
+        "suppressedBy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "time": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "triggered",
+            "state_changed",
+            "resolved",
+            "notification_attempt",
+            "notification_suppressed"
+          ]
+        }
+      }
+    },
+    "alertHistoryResponse": {
+      "type": "object",
+      "required": [
+        "total",
+        "limit",
+        "offset",
+        "records"
+      ],
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "offset": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/alertHistoryRecord"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "format": "int64"
+        }
       }
     },
     "alertStatus": {

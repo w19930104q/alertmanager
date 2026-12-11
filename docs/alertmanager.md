@@ -96,3 +96,16 @@ Limiting the number of alerts per alertname can prevent reliability issues and a
 
 The `alertmanager_alerts_limited_total` metric shows the total number of alerts that were dropped due to per alert name limit.
 Enabling the `alert-names-in-metrics` feature flag will add the `alertname` label to the metric.
+
+## Alert history
+
+Alertmanager keeps a queryable audit history of when an alert first triggered,
+how its state changed, and when each receiver integration attempt occurred and
+whether it succeeded. Query it through
+[`GET /api/v2/alert-history`](alerts_api.md#alert-history).
+
+History retention defaults to 30 days and can be changed with
+`--alert-history.retention`. Records are written below the configured
+`--storage.path` directory. The recording path uses an in-memory index and a
+background disk writer so history persistence does not perform file I/O on the
+alert processing hot path.
